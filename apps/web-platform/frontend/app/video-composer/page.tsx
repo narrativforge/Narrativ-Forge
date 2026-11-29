@@ -117,6 +117,15 @@ export default function VideoComposerPage() {
   const [newDuration, setNewDuration] = useState("15.0");
   const [bgmVolume, setBgmVolume] = useState(25);
 
+  // AI Video Generation (LTX-Video) State
+  const [genPrompt, setGenPrompt] = useState("Cinematic aerial shot of Bagan pagodas at golden hour, anime style, 9:16 vertical");
+  const [genDuration, setGenDuration] = useState("3");
+  const [genHeight, setGenHeight] = useState("512");
+  const [genWidth, setGenWidth] = useState("704");
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [genStatus, setGenStatus] = useState<string | null>(null);
+  const [genError, setGenError] = useState<string | null>(null);
+
   // Playback Monitor State
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0.0);
@@ -219,6 +228,52 @@ export default function VideoComposerPage() {
       }
     }
   }, [clipLocalTime]);
+
+  const handleGenerateAIVideo = async () => {
+    if (!genPrompt.trim()) return;
+    setIsGeneratingAI(true);
+    setGenStatus("🎬 Connecting to LTX-Video ZeroGPU...");
+    setGenError(null);
+    try {
+      const res = await fetch(`${apiBase}/video-gen/ltx/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          prompt: genPrompt,
+          duration_seconds: parseFloat(genDuration) || 3.0,
+          height: parseInt(genHeight) || 512,
+          width: parseInt(genWidth) || 704,
+          randomize_seed: true,
+          guidance_scale: 1.0,
+          improve_texture: true,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText })) as { detail?: { message?: string } | string };
+        const msg = typeof err?.detail === "object" ? err.detail?.message : err?.detail;
+        throw new Error(msg || "Generation failed");
+      }
+      const data = await res.json() as { video_url: string; seed: number; duration_seconds: number; width: number; height: number };
+      setGenStatus(`✅ AI Video generated! Seed: ${data.seed}`);
+      const newClip: VideoClipItem = {
+        id: `ltx_${Date.now()}`,
+        title: genPrompt.slice(0, 60),
+        provider: "ltx_video",
+        duration_seconds: data.duration_seconds,
+        source_url: data.video_url,
+        transition: "cut",
+        subtitle: genPrompt.slice(0, 80),
+      };
+      setClips((prev) => [...prev, newClip]);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setGenError(`❌ ${msg}`);
+      setGenStatus(null);
+    } finally {
+      setIsGeneratingAI(false);
+    }
+  };
 
   const handleAddClip = () => {
     if (!newUrl.trim() || !newTitle.trim()) return;
@@ -948,6 +1003,79 @@ export default function VideoComposerPage() {
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* Generate AI Video Box (LTX-Video ZeroGPU) */}
+            <div className="ds-card" style={{ padding: "18px", border: "1px solid #1e40af", background: "linear-gradient(135deg, #0a1628 0%, #0f172a 100%)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+                <div className="eyebrow" style={{ color: "#38bdf8" }}>⚡ GENERATE AI VIDEO</div>
+                <span style={{ fontSize: "10px", color: "#10b981", background: "#052e16", padding: "2px 7px", borderRadius: "10px", fontWeight: 600 }}>FREE · LTX-Video ZeroGPU</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "12px", alignItems: "start" }}>
+                <div>
+                  <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Scene Prompt (English)</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Cinematic aerial shot of Bagan pagodas at golden hour, anime style..."
+                    value={genPrompt}
+                    onChange={(e) => setGenPrompt(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", backgroundColor: "#0b1424", border: "1px solid #1e3a5f", color: "#f8fafc", fontSize: "12px", resize: "vertical", fontFamily: "inherit" }}
+                  />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "160px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "6px" }}>
+                    <div>
+                      <label style={{ fontSize: "10px", color: "#64748b", display: "block", marginBottom: "2px" }}>Duration (s)</label>
+                      <input type="number" min="1" max="8" step="0.5" value={genDuration} onChange={(e) => setGenDuration(e.target.value)}
+                        style={{ width: "100%", padding: "5px 7px", borderRadius: "6px", backgroundColor: "#0b1424", border: "1px solid #1e293b", color: "#f8fafc", fontSize: "11px" }} />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: "10px", color: "#64748b", display: "block", marginBottom: "2px" }}>Height</label>
+                      <select value={genHeight} onChange={(e) => setGenHeight(e.target.value)}
+                        style={{ width: "100%", padding: "5px 7px", borderRadius: "6px", backgroundColor: "#0b1424", border: "1px solid #1e293b", color: "#f8fafc", fontSize: "11px" }}>
+                        <option value="480">480</option>
+                        <option value="512">512</option>
+                        <option value="720">720</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ fontSize: "10px", color: "#64748b", display: "block", marginBottom: "2px" }}>Width</label>
+                      <select value={genWidth} onChange={(e) => setGenWidth(e.target.value)}
+                        style={{ width: "100%", padding: "5px 7px", borderRadius: "6px", backgroundColor: "#0b1424", border: "1px solid #1e293b", color: "#f8fafc", fontSize: "11px" }}>
+                        <option value="288">288</option>
+                        <option value="512">512</option>
+                        <option value="704">704</option>
+                        <option value="1280">1280</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateAIVideo}
+                    disabled={isGeneratingAI || !genPrompt.trim()}
+                    style={{
+                      padding: "9px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: isGeneratingAI ? "wait" : "pointer",
+                      background: isGeneratingAI ? "#1e3a5f" : "linear-gradient(135deg, #1d4ed8, #0ea5e9)",
+                      color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px"
+                    }}
+                  >
+                    {isGeneratingAI ? (
+                      <><span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⟳</span> Generating...</>
+                    ) : (
+                      <><Sparkles size={13} /> Generate Video</>
+                    )}
+                  </button>
+                </div>
+              </div>
+              {(genStatus || genError) && (
+                <div style={{ marginTop: "10px", padding: "8px 12px", borderRadius: "6px", fontSize: "12px",
+                  background: genError ? "#1f0a0a" : "#062716", color: genError ? "#f87171" : "#34d399", border: `1px solid ${genError ? "#450a0a" : "#052e16"}` }}>
+                  {genStatus || genError}
+                </div>
+              )}
+              <p style={{ fontSize: "10px", color: "#475569", marginTop: "8px", marginBottom: 0 }}>
+                Powered by Lightricks LTX-Video-Distilled · ZeroGPU A10G · ~5–60s generation time · Video added to timeline automatically
+              </p>
             </div>
 
             {/* Import Clip Box */}

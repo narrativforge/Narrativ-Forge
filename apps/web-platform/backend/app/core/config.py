@@ -126,6 +126,23 @@ class Settings(BaseSettings):
     ai_provider_timeout_seconds: float = Field(default=45.0, ge=1, le=300)
     provider_quota_warning_threshold: float = Field(default=0.80, ge=0, le=1)
     provider_quota_fallback_threshold: float = Field(default=0.95, ge=0, le=1)
+    # ── Video generation providers ──────────────────────────────────────────
+    kling_api_key: str = ""
+    kling_api_secret: str = ""
+    kling_base_url: str = "https://api.klingai.com"
+    kling_enabled: bool = False          # flip to True once key is verified
+    aionlabs_api_key: str = ""
+    aionlabs_base_url: str = "https://api.aionlabs.ai"
+    aionlabs_enabled: bool = False
+    z_ai_api_key: str = ""
+    z_ai_enabled: bool = False
+    video_poll_interval_seconds: float = Field(default=5.0, ge=1, le=60)
+    video_poll_max_attempts: int = Field(default=180, ge=10, le=1000)  # 15 min max
+    # LTX-Video free ZeroGPU space (Lightricks/ltx-video-distilled on HF)
+    huggingface_api_key: str = ""
+    ltx_video_enabled: bool = True       # Uses free ZeroGPU — no billing
+    ltx_video_space_url: str = "https://lightricks-ltx-video-distilled.hf.space"
+    ltx_video_timeout_seconds: float = Field(default=200.0, ge=30, le=600)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
