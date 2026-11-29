@@ -5,7 +5,7 @@ from .routes import (
     scenes, scripts, series, subtitles, review, export, google_drive,
     production_intelligence, production_pipeline, audit, uploads, phase4, hooks,
     cloud_processing, telegram, seo_hook, recap, podcast, characters, manga, video_composer,
-    creative_studio
+    creative_studio, video_gen
 )
 
 api_router = APIRouter()
@@ -46,3 +46,4 @@ api_router.include_router(seo_hook.router)
 api_router.include_router(recap.router)
 
 api_router.include_router(podcast.router)
+api_router.include_router(video_gen.router)
