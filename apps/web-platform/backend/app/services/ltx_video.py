@@ -65,8 +65,15 @@ class LTXVideoService:
     HuggingFace token is optional but reduces rate limiting.
     """
 
-    def __init__(self, hf_token: Optional[str] = None):
+    def __init__(
+        self,
+        hf_token: Optional[str] = None,
+        space_url: Optional[str] = None,
+        timeout_seconds: Optional[float] = None,
+    ):
         self.hf_token = hf_token
+        self.space_url = (space_url or SPACE_BASE).rstrip("/")
+        self.timeout_seconds = float(timeout_seconds or STREAM_TIMEOUT)
         self._base_headers = {}
         if hf_token:
             self._base_headers["HF-Token"] = hf_token
@@ -141,7 +148,7 @@ class LTXVideoService:
         """Submit a job to the Gradio queue. Returns event_id."""
         async with httpx.AsyncClient(timeout=30.0) as client:
             r = await client.post(
-                f"{SPACE_BASE}/gradio_api/queue/join",
+                f"{self.space_url}/gradio_api/queue/join",
                 headers={**self._base_headers, "Content-Type": "application/json"},
                 json={
                     "data": data,
@@ -162,18 +169,18 @@ class LTXVideoService:
         Poll the SSE stream until process_completed or error.
         Returns the raw output dict from process_completed message.
         """
-        url = f"{SPACE_BASE}/gradio_api/queue/data"
+        url = f"{self.space_url}/gradio_api/queue/data"
         headers = {**self._base_headers, "Accept": "text/event-stream"}
         params = {"session_hash": session_hash}
         start = time.monotonic()
 
-        async with httpx.AsyncClient(timeout=STREAM_TIMEOUT + 10) as client:
-            async with client.stream("GET", url, headers=headers, params=params, timeout=STREAM_TIMEOUT) as stream:
+        async with httpx.AsyncClient(timeout=self.timeout_seconds + 10) as client:
+            async with client.stream("GET", url, headers=headers, params=params, timeout=self.timeout_seconds) as stream:
                 async for line in stream.aiter_lines():
                     if not line or not line.startswith("data:"):
                         continue
                     elapsed = time.monotonic() - start
-                    if elapsed > STREAM_TIMEOUT:
+                    if elapsed > self.timeout_seconds:
                         raise LTXVideoError(f"Generation timed out after {elapsed:.0f}s")
 
                     try:
@@ -215,9 +222,9 @@ class LTXVideoService:
                     url = v.get("url") or v.get("path", "")
                     if url:
                         # Make absolute
-                        video_url = url if url.startswith("http") else f"{SPACE_BASE}{url}"
+                        video_url = url if url.startswith("http") else f"{self.space_url}{url}"
                 elif isinstance(v, str):
-                    video_url = v if v.startswith("http") else f"{SPACE_BASE}{v}"
+                    video_url = v if v.startswith("http") else f"{self.space_url}{v}"
             elif isinstance(item, int) and not isinstance(item, bool):
                 actual_seed = item
 

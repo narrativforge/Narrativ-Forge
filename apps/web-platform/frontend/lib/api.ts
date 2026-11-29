@@ -403,6 +403,99 @@ export const api = {
   getTimeline: (id: string) => request<any>(`/creative-studio/timeline/${id}`),
   evaluateQC: (data: { timeline_id?: string; tracks: any }) =>
     request<any>("/creative-studio/qc/evaluate", { method: "POST", body: JSON.stringify(data) }),
+
+  // AI Video Generation APIs
+  videoGenStatus: () => request<{
+    kling_enabled: boolean;
+    kling_configured: boolean;
+    aionlabs_enabled: boolean;
+    aionlabs_configured: boolean;
+    z_ai_enabled: boolean;
+    ltx_video_enabled: boolean;
+  }>("/video-gen/status"),
+  generateLtxVideo: (data: {
+    prompt: string;
+    negative_prompt?: string;
+    duration_seconds?: number;
+    height?: number;
+    width?: number;
+    seed?: number;
+    randomize_seed?: boolean;
+    guidance_scale?: number;
+    improve_texture?: boolean;
+  }) => request<{
+    video_url: string;
+    seed: number;
+    duration_seconds: number;
+    width: number;
+    height: number;
+    provider: string;
+  }>("/video-gen/ltx/generate", { method: "POST", body: JSON.stringify(data) }),
+  generateKlingVideo: (data: {
+    prompt: string;
+    negative_prompt?: string;
+    model_name?: string;
+    aspect_ratio?: "16:9" | "9:16" | "1:1";
+    duration?: "5" | "10";
+    mode?: "std" | "pro";
+    cfg_scale?: number;
+    image_url?: string;
+  }) => request<{
+    task_id: string;
+    status: string;
+    video_url?: string | null;
+    cover_url?: string | null;
+    error_message?: string | null;
+    duration_seconds?: number | null;
+  }>("/video-gen/kling/generate", { method: "POST", body: JSON.stringify(data) }),
+  pollKlingVideo: (taskId: string) => request<{
+    task_id: string;
+    status: string;
+    video_url?: string | null;
+    cover_url?: string | null;
+    error_message?: string | null;
+    duration_seconds?: number | null;
+  }>(`/video-gen/kling/${encodeURIComponent(taskId)}`),
+  attachVideoToEpisode: (data: {
+    episode_id: string;
+    scene_id?: string;
+    video_url: string;
+    title: string;
+    duration_seconds?: number;
+    width?: number;
+    height?: number;
+  }) => request<{
+    asset_id: string;
+    episode_id: string;
+    scene_id?: string | null;
+    version: number;
+    storage_provider: string;
+    file_size_bytes: number;
+    original_filename: string;
+  }>("/video-gen/attach-to-episode", { method: "POST", body: JSON.stringify(data) }),
+  generateVideoForScene: (data: {
+    episode_id: string;
+    scene_id: string;
+    provider?: "auto" | "ltx" | "kling";
+    aspect_ratio?: "16:9" | "9:16" | "1:1";
+    duration_seconds?: number;
+    attach_as_asset?: boolean;
+    prompt_override?: string;
+  }) => request<{
+    provider: string;
+    prompt: string;
+    video_url: string;
+    duration_seconds: number;
+    asset?: {
+      asset_id: string;
+      episode_id: string;
+      scene_id?: string | null;
+      version: number;
+      storage_provider: string;
+      file_size_bytes: number;
+      original_filename: string;
+    } | null;
+  }>("/video-gen/generate-for-scene", { method: "POST", body: JSON.stringify(data) }),
 };
 
 export type SubtitleCue = { id?: number; start: number; end: number; text: string };

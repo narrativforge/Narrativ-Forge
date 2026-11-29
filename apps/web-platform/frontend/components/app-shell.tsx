@@ -4,10 +4,10 @@ import Link from "next/link";
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  Activity, BarChart3, BookOpen, Captions, Clapperboard, ClipboardCheck,
-  Film, FolderOpen, Gauge, HardDriveDownload, Image, LayoutDashboard,
-  Lightbulb, ListChecks, Menu, ScrollText, Send, Settings2, SlidersHorizontal,
-  Sparkles, Workflow, X, type LucideIcon,
+  Activity, BarChart3, BookOpen, Captions, Clapperboard, ChevronLeft,
+  ChevronRight, ClipboardCheck, Film, FolderOpen, Gauge, HardDriveDownload,
+  LayoutDashboard, Lightbulb, ListChecks, Menu, ScrollText, Send, Settings2,
+  SlidersHorizontal, Sparkles, Workflow, X, type LucideIcon,
 } from "lucide-react";
 import { AuthGuard } from "./auth-guard";
 import { NarrativLogo } from "./NarrativLogo";
@@ -24,6 +24,7 @@ const sections: { label: string; items: { label: string; href: string; icon: Luc
     { label: "Script Studio", href: "/script-studio", icon: Clapperboard },
     { label: "Manga & Webtoon AI", href: "/manga-studio", icon: BookOpen },
     { label: "Video Clip Composer", href: "/video-composer", icon: Film },
+    { label: "AI Video Generator", href: "/video-gen", icon: Sparkles },
     { label: "Movie Recap AI", href: "/recap", icon: Clapperboard },
     { label: "Workflow Canvas", href: "/workflows", icon: Workflow },
     { label: "Scene Breakdown", href: "/scene-breakdown", icon: ListChecks },
@@ -55,12 +56,12 @@ const sections: { label: string; items: { label: string; href: string; icon: Luc
   ]},
 ];
 
-function Navigation({ onNavigate, pathname }: { onNavigate?: () => void; pathname: string }) {
+function Navigation({ onNavigate, pathname, collapsed }: { onNavigate?: () => void; pathname: string; collapsed: boolean }) {
   return (
     <nav className="app-navigation" aria-label="Primary navigation">
       {sections.map((section) => (
         <section className="nav-group" key={section.label} aria-labelledby={`nav-${section.label.toLowerCase()}`}>
-          <h2 className="nav-label" id={`nav-${section.label.toLowerCase()}`}>{section.label}</h2>
+          {!collapsed && <h2 className="nav-label" id={`nav-${section.label.toLowerCase()}`}>{section.label}</h2>}
           <div className="nav-items">
             {section.items.map(({ label, href, icon: Icon }) => {
               const episodeSubroute = pathname.match(/^\/episodes\/[^/]+\/(script|manga|composer|scenes|assets|subtitle|review|export)(?:\/|$)/)?.[1];
@@ -73,14 +74,15 @@ function Navigation({ onNavigate, pathname }: { onNavigate?: () => void; pathnam
                 || (episodeSubroute ? episodeRouteTarget[episodeSubroute] === href : false);
               return (
                 <Link
-                  className={`nav-link${active ? " is-active" : ""}`}
+                  className={`nav-link${active ? " is-active" : ""}${collapsed ? " nav-link--icon-only" : ""}`}
                   href={href}
                   key={href}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
+                  title={collapsed ? label : undefined}
                 >
                   <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{label}</span>
+                  {!collapsed && <span>{label}</span>}
                 </Link>
               );
             })}
@@ -94,6 +96,7 @@ function Navigation({ onNavigate, pathname }: { onNavigate?: () => void; pathnam
 export function AppShell({ title, children }: { title: string; children: ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -111,18 +114,36 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
   return (
     <AuthGuard>
       <div className="shell">
-        <aside className="sidebar" aria-label="Workspace sidebar">
-          <Link href="/dashboard" className="logo" aria-label="Narrativ Forge dashboard">
-            <NarrativLogo size={38} />
-          </Link>
-          <div className="sidebar-workspace">
-            <span className="workspace-mark">NF</span>
-            <span><strong>Production workspace</strong><small>Private studio</small></span>
+        <aside className={`sidebar${collapsed ? " sidebar--collapsed" : ""}`} aria-label="Workspace sidebar">
+          <div className="sidebar-top">
+            <Link href="/dashboard" className="logo" aria-label="Narrativ Forge dashboard">
+              <NarrativLogo size={38} />
+            </Link>
+            <button
+              className="sidebar-collapse-btn"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand" : "Collapse"}
+              type="button"
+            >
+              {collapsed ? <ChevronRight size={14} strokeWidth={2.2} /> : <ChevronLeft size={14} strokeWidth={2.2} />}
+            </button>
           </div>
-          <Navigation pathname={pathname} />
+          {!collapsed && (
+            <div className="sidebar-workspace">
+              <span className="workspace-mark">NF</span>
+              <span><strong>Production workspace</strong><small>Private studio</small></span>
+            </div>
+          )}
+          {collapsed && (
+            <div className="sidebar-workspace sidebar-workspace--icon">
+              <span className="workspace-mark">NF</span>
+            </div>
+          )}
+          <Navigation pathname={pathname} collapsed={collapsed} />
           <div className="sidebar-footer">
             <span className="sidebar-footer-dot" aria-hidden="true" />
-            <span>Private workspace</span>
+            {!collapsed && <span>Private workspace</span>}
             <span className="sidebar-footer-version">NF</span>
           </div>
         </aside>
@@ -164,7 +185,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
                 onClick={() => setMobileMenuOpen(false)}
               />
               <aside className="mobile-drawer" id="mobile-navigation" aria-label="Mobile workspace navigation">
-                <Navigation pathname={pathname} onNavigate={() => setMobileMenuOpen(false)} />
+                <Navigation pathname={pathname} collapsed={false} onNavigate={() => setMobileMenuOpen(false)} />
               </aside>
             </>
           )}

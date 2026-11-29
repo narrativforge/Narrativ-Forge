@@ -147,6 +147,20 @@ export default function VideoComposerPage() {
       const saved: unknown = JSON.parse(window.localStorage.getItem(RENDER_QUEUE_KEY) || "[]");
       if (Array.isArray(saved)) setRenderJobs(saved.filter((job): job is LocalRenderJob => Boolean(job && typeof job.id === "string" && typeof job.command === "string")));
     } catch { /* ignored */ }
+    try {
+      const inboxRaw = window.localStorage.getItem("narrativ-composer-inbox-v1");
+      if (inboxRaw) {
+        const inbox: unknown = JSON.parse(inboxRaw);
+        if (Array.isArray(inbox) && inbox.length > 0) {
+          const valid = inbox.filter((c): c is VideoClipItem => Boolean(c && typeof c.id === "string" && typeof c.source_url === "string"));
+          if (valid.length > 0) {
+            setClips((prev) => [...prev, ...valid]);
+            setActiveTab("storyboard");
+          }
+        }
+        window.localStorage.removeItem("narrativ-composer-inbox-v1");
+      }
+    } catch { /* ignored */ }
   }, []);
 
   const saveRenderJobs = (next: LocalRenderJob[]) => {
@@ -313,6 +327,7 @@ export default function VideoComposerPage() {
     try {
       const res = await fetch(`${apiBase}/video-composer/render-ffmpeg-spec`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: "Anime Battle Episode 1 Final Cut",
@@ -366,6 +381,7 @@ export default function VideoComposerPage() {
     try {
       const res = await fetch(`${apiBase}/video-composer/travel-reel`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           raw_clips: travelClips,

@@ -6,6 +6,7 @@ with multi-track dubbing, BGM auto-ducking, SFX, and dynamic anime-styled subtit
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
@@ -410,3 +411,58 @@ class VideoComposerService:
         timeline["ffmpeg_command"] = " ".join(cmd)
 
         return timeline
+
+    @classmethod
+    def build_ffmpeg_command(cls, timeline: Dict[str, Any]) -> str:
+        """Build an executable FFmpeg filter_complex command from an assembled timeline."""
+        import shlex
+
+        aspect = timeline.get("aspect_ratio", "9:16")
+        res_w, res_h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+        video_clips = timeline.get("tracks", {}).get("video", [])
+        audio_tracks = timeline.get("tracks", {}).get("audio", [])
+        title = re.sub(r"[^A-Za-z0-9._-]+", "_", str(timeline.get("title") or "narrativ_output")).strip("_") or "narrativ_output"
+        output_file = f"{title[:48]}_{res_w}x{res_h}.mp4"
+
+        if not video_clips:
+            return (
+                f"ffmpeg -y -f lavfi -i color=c=black:s={res_w}x{res_h}:r=30:d=5 "
+                f"-c:v libx264 -pix_fmt yuv420p {shlex.quote(output_file)}"
+            )
+
+        inputs: List[str] = []
+        filter_parts: List[str] = []
+        concat_labels: List[str] = []
+
+        for idx, clip in enumerate(video_clips):
+            src = str(clip.get("source_url") or f"clip_{idx + 1}.mp4")
+            inputs.extend(["-i", shlex.quote(src)])
+            speed = float(clip.get("speed_factor", 1.0) or 1.0)
+            pts_filter = f",setpts={round(1.0 / max(speed, 0.1), 3)}*PTS" if abs(speed - 1.0) > 0.01 else ""
+            color_filter = f",{clip['color_filter']}" if clip.get("color_filter") else ""
+            label = f"[v{idx}]"
+            filter_parts.append(
+                f"[{idx}:v]scale={res_w}:{res_h}:force_original_aspect_ratio=increase,"
+                f"crop={res_w}:{res_h},setsar=1,fps=30{pts_filter}{color_filter}{label}"
+            )
+            concat_labels.append(label)
+
+        filter_parts.append(f"{''.join(concat_labels)}concat=n={len(video_clips)}:v=1:a=0[vout]")
+
+        bgm = next((a for a in audio_tracks if a.get("track_type") == "bgm" and a.get("audio_url")), None)
+        audio_idx = len(video_clips)
+        if bgm:
+            inputs.extend(["-stream_loop", "-1", "-i", shlex.quote(str(bgm["audio_url"]))])
+            vol = round(float(bgm.get("volume_percent", 30.0)) / 100.0, 2)
+            filter_parts.append(f"[{audio_idx}:a]volume={vol}[aout]")
+            map_args = '-map "[vout]" -map "[aout]" -shortest'
+        else:
+            map_args = '-map "[vout]"'
+
+        filter_complex = "; ".join(filter_parts)
+        return (
+            f"ffmpeg -y {' '.join(inputs)} "
+            f'-filter_complex "{filter_complex}" {map_args} '
+            f"-c:v libx264 -preset fast -crf 21 -pix_fmt yuv420p -c:a aac -b:a 192k "
+            f"{shlex.quote(output_file)}"
+        )

@@ -101,13 +101,7 @@ def generate_ffmpeg_spec(
         target_aspect_ratio=payload.target_aspect_ratio,
     )
     res_w, res_h = (1080, 1920) if payload.target_aspect_ratio == "9:16" else (1920, 1080)
-    cmd = (
-        f"ffmpeg -y "
-        f"-f lavfi -i color=c=black:s={res_w}x{res_h}:r=30:d={timeline['total_duration_seconds']} "
-        f"-c:v libx264 -pix_fmt yuv420p -b:a 192k "
-        f"-metadata title=\"{payload.title}\" "
-        f"output_shorts_1080x1920.mp4"
-    )
+    cmd = VideoComposerService.build_ffmpeg_command(timeline)
     return {
         "status": "ready",
         "timeline_id": timeline["timeline_id"],

@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { AppShell } from "../../../../components/app-shell";
 import { ErrorState } from "../../../../components/domain-forms";
 import { WaveformTimeline } from "../../../../components/WaveformTimeline";
-import { Zap } from "lucide-react";
+import { Sparkles, Zap } from "lucide-react";
 import { api, Scene } from "../../../../lib/api";
 
 export default function SceneBreakdownPage() {
@@ -17,6 +17,8 @@ export default function SceneBreakdownPage() {
   const [duration, setDuration] = useState("10");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [genSceneId, setGenSceneId] = useState<string | null>(null);
+  const [sceneClipNote, setSceneClipNote] = useState<string | null>(null);
 
   async function load() { try { setError(""); setScenes(await api.listScenes(id)); } catch (e) { setError(e instanceof Error ? e.message : "Failed to load scenes"); } }
   useEffect(() => { if (id) load(); }, [id]);
@@ -53,6 +55,29 @@ export default function SceneBreakdownPage() {
       await api.updateScene(id, sceneId, { duration_seconds: newDuration });
     } catch (e) {
       console.error("Duration update failed", e);
+    }
+  }
+
+  async function handleGenerateSceneClip(scene: Scene) {
+    setGenSceneId(scene.id);
+    setSceneClipNote(null);
+    setError("");
+    try {
+      const res = await api.generateVideoForScene({
+        episode_id: id,
+        scene_id: scene.id,
+        provider: "auto",
+        aspect_ratio: "9:16",
+        duration_seconds: Math.min(Math.max(scene.duration_seconds || 4, 2), 8),
+        attach_as_asset: true,
+      });
+      setSceneClipNote(
+        `Scene ${scene.scene_number} video clip generated via ${res.provider}${res.asset ? ` & saved to Episode Assets (v${res.asset.version})` : ""}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Scene video generation failed");
+    } finally {
+      setGenSceneId(null);
     }
   }
 
@@ -93,14 +118,25 @@ export default function SceneBreakdownPage() {
     </section>
     <section className="card">
       <div className="eyebrow">SCENE SEQUENCE ({scenes.length} scenes)</div>
+      {sceneClipNote && <div className="success" style={{ marginBottom: "0.75rem" }}>{sceneClipNote}</div>}
       {scenes.length === 0 ? <div className="empty-state">No scenes yet. Click "Auto-Breakdown from Script" or add manually above.</div> : <div className="list">
         {scenes.map(scene => (
-          <article className="list-card" key={scene.id}>
-            <div>
+          <article className="list-card" key={scene.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 240 }}>
               <strong>Scene {scene.scene_number}: {scene.purpose}</strong>
               <p className="muted">{scene.duration_seconds ?? "—"}s · {scene.description || "No visual direction"}</p>
               <p className="burmese-text" style={{ marginTop: "0.25rem" }}>{scene.dialogue || "No dialogue"}</p>
             </div>
+            <button
+              type="button"
+              className="primary"
+              disabled={genSceneId !== null || busy}
+              onClick={() => handleGenerateSceneClip(scene)}
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+            >
+              <Sparkles size={14} />
+              {genSceneId === scene.id ? "Generating AI Clip…" : "Generate AI Clip"}
+            </button>
           </article>
         ))}
       </div>}
