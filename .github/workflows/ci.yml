@@ -23,7 +23,7 @@ jobs:
         working-directory: apps/web-platform/cloudflare/whisper-worker
     steps:
       - name: Checkout exact triggering SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
@@ -39,7 +39,7 @@ jobs:
         working-directory: apps/web-platform/backend
     steps:
       - name: Checkout exact triggering SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v5
@@ -110,7 +110,7 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout exact triggering SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - name: Verify backend source revision
@@ -166,7 +166,7 @@ jobs:
         working-directory: apps/web-platform/frontend
     steps:
       - name: Checkout exact triggering SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
@@ -194,7 +194,7 @@ jobs:
         working-directory: apps/web-platform/frontend
     steps:
       - name: Checkout exact triggering SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v5

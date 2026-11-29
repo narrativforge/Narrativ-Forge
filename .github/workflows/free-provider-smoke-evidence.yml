@@ -36,7 +36,7 @@ jobs:
       AI_PROVIDER_TIMEOUT_SECONDS: "20"
     steps:
       - name: Checkout exact triggering revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
