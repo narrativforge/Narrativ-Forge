@@ -82,8 +82,7 @@ async def supabase_login(payload: SupabaseLoginRequest, response: Response, db: 
     if user is None:
         is_owner_email = bool(settings.supabase_owner_email and email == settings.supabase_owner_email.strip().lower())
         is_owner_uuid = bool(settings.supabase_owner_user_id and user_id == settings.supabase_owner_user_id)
-        # Default fallback for initial workspace setup if config envs are empty:
-        is_first_user = (db.query(User).count() == 0) or is_owner_email or is_owner_uuid
+        is_first_user = is_owner_email or is_owner_uuid
         if not is_first_user:
             raise HTTPException(status_code=403, detail="Workspace membership required")
 
