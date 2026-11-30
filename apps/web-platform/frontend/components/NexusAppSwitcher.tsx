@@ -560,6 +560,8 @@ export function NexusAppSwitcher({
           color: "#f8fafc",
           fontSize: "12px",
           fontWeight: 600,
+          whiteSpace: "nowrap",
+          flexShrink: 0,
           cursor: "pointer",
           backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",

@@ -126,11 +126,11 @@ export default function ModulePage({ params }: { params: Promise<{ module: strin
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "6px", backgroundColor: "#1e293b", color: "#38bdf8" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "6px", backgroundColor: "#1e293b", color: "#38bdf8", whiteSpace: "nowrap", flexShrink: 0 }}>
                             EP {ep.episode_number}
                           </span>
-                          <span style={{ fontSize: "14px", fontWeight: 600, color: "#f8fafc" }}>
+                          <span style={{ fontSize: "14px", fontWeight: 600, color: "#f8fafc", overflowWrap: "anywhere" }}>
                             {ep.title}
                           </span>
                         </div>

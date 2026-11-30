@@ -435,9 +435,9 @@ export default function WorkflowsPage() {
         </section>
 
         {/* Pipeline Layout (Stages on Left, Inspector on Right) */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: "24px" }}>
+        <div className="workflows-layout">
           {/* Main Stages Column */}
-          <div style={{ display: "grid", gap: "14px" }}>
+          <div style={{ display: "grid", gap: "14px", minWidth: 0 }}>
             {stages.map((stage, idx) => {
               const Icon = stage.icon;
               const isSelected = stage.id === selectedStageId;
@@ -467,7 +467,9 @@ export default function WorkflowsPage() {
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
-                      gap: "16px",
+                      flexWrap: "wrap",
+                      gap: "12px 16px",
+                      minWidth: 0,
                       cursor: "pointer",
                       transition: "all 0.18s ease",
                       opacity: isBypassed ? 0.72 : 1,
@@ -477,7 +479,7 @@ export default function WorkflowsPage() {
                     }}
                   >
                     {/* Stage Left: Icon & Info */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0, flex: "1 1 240px" }}>
                       <div
                         style={{
                           width: "44px",
@@ -551,14 +553,11 @@ export default function WorkflowsPage() {
                           {stage.title}
                         </h3>
                         <p
+                          className="workflows-stage-desc"
                           style={{
                             fontSize: "12px",
                             color: "#9aa9b5",
                             margin: 0,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            maxWidth: "460px",
                           }}
                         >
                           {stage.description}
@@ -704,7 +703,7 @@ export default function WorkflowsPage() {
           </div>
 
           {/* Right Column: Node Inspector & Telemetry Log */}
-          <div style={{ display: "grid", gap: "20px", alignContent: "start" }}>
+          <div style={{ display: "grid", gap: "20px", alignContent: "start", minWidth: 0 }}>
             {/* Stage Inspector Panel */}
             <div
               style={{

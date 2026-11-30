@@ -209,6 +209,7 @@ export default function ScriptStudioPage() {
         <div>
           <label style={{ display: "block", marginBottom: "0.25rem", fontSize: "0.875rem", fontWeight: 500 }}>Core Idea / Concept (မြန်မာဘာသာဖြင့် အကြောင်းအရာ)</label>
           <input
+            className="burmese-text"
             value={aiIdea}
             onChange={e => setAiIdea(e.target.value)}
             placeholder="ဥပမာ - ရှေးမြန်မာဘုရင်တွေ အသုံးပြုခဲ့တဲ့ လျှို့ဝှက်ကုဒ်စနစ်"

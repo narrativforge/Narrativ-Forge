@@ -635,7 +635,7 @@ export default function VideoComposerPage() {
             </div>
 
             {/* Travel Raw Footage Sequence & Stage */}
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(300px, 340px) 1fr", gap: "20px" }}>
+            <div className="composer-split-grid">
               {/* 9:16 Travel Player Preview */}
               <div
                 style={{
@@ -697,9 +697,9 @@ export default function VideoComposerPage() {
               </div>
 
               {/* Travel Clips & Beat-Timeline */}
-              <div className="ds-card" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+              <div className="ds-card" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between", minWidth: 0 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
                     <div className="eyebrow" style={{ color: "#38bdf8" }}>RAW FOOTAGE SCENE LIST ({travelClips.length} CLIPS)</div>
                     <span style={{ fontSize: "12px", color: "#94a3b8" }}>Target: {targetDuration}s Montage</span>
                   </div>
@@ -744,7 +744,7 @@ export default function VideoComposerPage() {
                   </div>
 
                   {/* Add Raw Footage Input */}
-                  <div style={{ marginTop: "14px", display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: "8px", alignItems: "center" }}>
+                  <div className="composer-travel-add-row" style={{ marginTop: "14px" }}>
                     <input
                       type="text"
                       placeholder="Add raw clip title (e.g. Sunset Boat)"
@@ -794,8 +794,8 @@ export default function VideoComposerPage() {
         {activeTab === "storyboard" && (
           <div style={{ display: "grid", gap: "20px" }}>
             {/* Live Video Monitor Stage */}
-            <div className="ds-card" style={{ padding: "20px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 340px) 1fr", gap: "20px" }}>
+            <div className="ds-card" style={{ padding: "20px", minWidth: 0 }}>
+              <div className="composer-split-grid">
                 {/* 9:16 Video Player Screen */}
                 <div
                   style={{
@@ -934,14 +934,14 @@ export default function VideoComposerPage() {
                 </div>
 
                 {/* Playback Controls & Inspect Panel */}
-                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                  <div>
+                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minWidth: 0 }}>
+                  <div style={{ minWidth: 0 }}>
                     <div className="eyebrow" style={{ marginBottom: "8px" }}>TIMELINE PLAYBACK MONITOR</div>
                     <p style={{ fontSize: "13px", color: "#94a3b8" }}>
                       Real-time simulation of cut transitions, multi-voice dialogue timing, and synchronized background score.
                     </p>
 
-                    <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "16px" }}>
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", marginTop: "16px" }}>
                       <button
                         type="button"
                         onClick={() => setIsPlaying(!isPlaying)}
@@ -987,7 +987,7 @@ export default function VideoComposerPage() {
                     <div style={{ marginTop: "16px" }}>
                       <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>Active Clip Inspector:</div>
                       {activeClip && (
-                        <div style={{ backgroundColor: "#0b1424", padding: "12px", borderRadius: "8px", border: "1px solid #1e293b", fontSize: "12px", color: "#e2e8f0" }}>
+                        <div style={{ backgroundColor: "#0b1424", padding: "12px", borderRadius: "8px", border: "1px solid #1e293b", fontSize: "12px", color: "#e2e8f0", overflowWrap: "anywhere" }}>
                           <div><b>Title:</b> {activeClip.title}</div>
                           <div><b>Source:</b> {activeClip.provider.toUpperCase()}</div>
                           <div><b>Duration:</b> {activeClip.duration_seconds}s (Total: {totalDuration.toFixed(1)}s)</div>
@@ -1027,8 +1027,8 @@ export default function VideoComposerPage() {
                 <div className="eyebrow" style={{ color: "#38bdf8" }}>⚡ GENERATE AI VIDEO</div>
                 <span style={{ fontSize: "10px", color: "#10b981", background: "#052e16", padding: "2px 7px", borderRadius: "10px", fontWeight: 600 }}>FREE · LTX-Video ZeroGPU</span>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "12px", alignItems: "start" }}>
-                <div>
+              <div className="composer-ai-grid">
+                <div style={{ minWidth: 0 }}>
                   <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Scene Prompt (English)</label>
                   <textarea
                     rows={2}
@@ -1157,8 +1157,8 @@ export default function VideoComposerPage() {
             </div>
 
             {/* Visual Multi-Track Timeline */}
-            <div className="ds-card" style={{ padding: "20px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div className="ds-card" style={{ padding: "20px", minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
                 <div className="eyebrow">ACTIVE MULTI-TRACK TIMELINE</div>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "12px", color: "#94a3b8" }}>
                   <span>BGM Auto-Ducking:</span>
@@ -1174,11 +1174,11 @@ export default function VideoComposerPage() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#070b13", padding: "16px", borderRadius: "12px", border: "1px solid #1e293b" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#070b13", padding: "16px", borderRadius: "12px", border: "1px solid #1e293b", minWidth: 0 }}>
                 {/* Track 1: Video Track */}
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ width: "90px", fontSize: "11px", fontWeight: 700, color: "#38bdf8", display: "inline-flex", alignItems: "center", gap: "4px" }}><Film size={12} /> Video Track</div>
-                  <div style={{ flex: 1, display: "flex", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", minWidth: 0 }}>
+                  <div style={{ width: "90px", flexShrink: 0, fontSize: "11px", fontWeight: 700, color: "#38bdf8", display: "inline-flex", alignItems: "center", gap: "4px" }}><Film size={12} /> Video Track</div>
+                  <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
                     {clips.map((c, i) => (
                       <div
                         key={c.id}
@@ -1211,10 +1211,10 @@ export default function VideoComposerPage() {
                 </div>
 
                 {/* Track 2: Dubbing Audio Track */}
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ width: "90px", fontSize: "11px", fontWeight: 700, color: "#a855f7", display: "inline-flex", alignItems: "center", gap: "4px" }}><Mic size={12} /> Dubbing Voice</div>
-                  <div style={{ flex: 1, display: "flex", gap: "8px" }}>
-                    <div style={{ flex: 1, padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(168, 85, 247, 0.15)", border: "1px dashed #a855f7", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", minWidth: 0 }}>
+                  <div style={{ width: "90px", flexShrink: 0, fontSize: "11px", fontWeight: 700, color: "#a855f7", display: "inline-flex", alignItems: "center", gap: "4px" }}><Mic size={12} /> Dubbing Voice</div>
+                  <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", gap: "8px" }}>
+                    <div style={{ flex: 1, minWidth: 0, padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(168, 85, 247, 0.15)", border: "1px dashed #a855f7", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                       <span style={{ fontSize: "11px", color: "#e9d5ff" }}>Voice Binding: <b>Shinji Kazama (ja-JP-KeitaNeural) & Lead Actor</b></span>
                       <span style={{ fontSize: "10px", color: "#c084fc", fontWeight: 700 }}>Synced (Edge-TTS)</span>
                     </div>
@@ -1222,9 +1222,9 @@ export default function VideoComposerPage() {
                 </div>
 
                 {/* Track 3: BGM Track */}
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ width: "90px", fontSize: "11px", fontWeight: 700, color: "#f59e0b", display: "inline-flex", alignItems: "center", gap: "4px" }}><Music size={12} /> Score BGM</div>
-                  <div style={{ flex: 1, padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.3)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", minWidth: 0 }}>
+                  <div style={{ width: "90px", flexShrink: 0, fontSize: "11px", fontWeight: 700, color: "#f59e0b", display: "inline-flex", alignItems: "center", gap: "4px" }}><Music size={12} /> Score BGM</div>
+                  <div style={{ flex: "1 1 240px", minWidth: 0, padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.3)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                     <span style={{ fontSize: "11px", color: "#fef3c7" }}>Audio Track: <b>"Cyberpunk Neo-Tokyo Ambient Pulse" (BPM: 124)</b></span>
                     <span style={{ fontSize: "10px", color: "#f59e0b", fontWeight: 700 }}>Volume: {bgmVolume}% (Duck on speech)</span>
                   </div>
