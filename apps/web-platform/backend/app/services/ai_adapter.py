@@ -55,7 +55,14 @@ def _extract_json(content: str) -> dict[str, Any]:
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         text = "\n".join(lines).strip()
-    value = json.loads(text)
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        # Handle reasoning/preamble wrappers around a JSON object
+        match = re.search(r"\{[\s\S]*\}", text)
+        if not match:
+            raise
+        value = json.loads(match.group(0))
     if not isinstance(value, dict):
         raise ValueError("AI response must be a JSON object")
     return value
@@ -87,7 +94,10 @@ def _normalize_plan(value: dict[str, Any], idea: str) -> ContentPlan:
 FREE_OPENROUTER_CHAT_MODELS = frozenset({
     "apodex/apodex-1.1-mini:free",
     "liquid/lfm-2.5-2.6b:free",
+    "liquid/lfm-3-1.7b:free",
+    "baidu/ernie-5.5-flash-preview:free",
     "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3.5-super-vl:free",
     "cohere/north-mini-code:free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
@@ -134,6 +144,7 @@ def _is_safe_compatible_base_url(provider_name: str, base_url: str) -> bool:
         "mistral": ("api.mistral.ai", "/v1"),
         "cohere": ("api.cohere.ai", "/compatibility/v1"),
         "nvidia": ("integrate.api.nvidia.com", "/v1"),
+        "pollinations": ("gen.pollinations.ai", "/v1"),
     }
     if family == "openrouter":
         return _is_safe_openrouter_base_url(base_url)
@@ -173,7 +184,7 @@ class OpenAICompatibleAdapter:
     def __init__(self, provider: ChatProvider) -> None:
         self.provider = provider
 
-    def create_content_plan(self, *, idea: str, category: str | None = None) -> ContentPlan:
+    def _validate_endpoint(self) -> None:
         if self.provider.name.startswith("openrouter"):
             if not _is_free_openrouter_model(self.provider.model):
                 raise ValueError("OpenRouter free-only policy blocked a non-free model")
@@ -181,17 +192,35 @@ class OpenAICompatibleAdapter:
                 raise ValueError("OpenRouter free-only policy requires HTTPS https://openrouter.ai/api/v1")
         elif not _is_safe_compatible_base_url(self.provider.name, self.provider.base_url):
             raise ValueError("Provider endpoint is not the canonical HTTPS API host")
-        prompt = ("Create a Burmese short-form video content plan. Return ONLY valid JSON with keys "
-                  "hook, script, scenes. scenes must contain scene_number, purpose, description, dialogue, "
-                  "duration_seconds. Target about 180 seconds. Idea: " + idea.strip() +
-                  "\nCategory: " + (category or "general"))
+
+    def complete_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.5,
+        max_tokens: int | None = 1600,
+    ) -> dict[str, Any]:
+        """Run a validated OpenAI-compatible chat request and extract a JSON object."""
+        self._validate_endpoint()
+        body: dict[str, Any] = {
+            "model": self.provider.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": temperature,
+        }
+        if max_tokens is not None:
+            body["max_tokens"] = max_tokens
         response = httpx.post(
             self.provider.base_url.rstrip("/") + "/chat/completions",
-            headers={"Authorization": f"Bearer {self.provider.api_key}", "Content-Type": "application/json"},
-            json={"model": self.provider.model, "messages": [
-                {"role": "system", "content": "You are a Burmese short-form video production planner. Output JSON only."},
-                {"role": "user", "content": prompt},
-            ], "temperature": 0.4},
+            headers={
+                "Authorization": f"Bearer {self.provider.api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "NarrativForge/1.0",
+            },
+            json=body,
             timeout=settings.ai_provider_timeout_seconds,
         )
         response.raise_for_status()
@@ -200,7 +229,20 @@ class OpenAICompatibleAdapter:
         content = ((choices[0] if choices else {}).get("message") or {}).get("content")
         if not isinstance(content, str):
             raise ValueError(f"{self.provider.name} returned no text content")
-        return _normalize_plan(_extract_json(content), idea)
+        return _extract_json(content)
+
+    def create_content_plan(self, *, idea: str, category: str | None = None) -> ContentPlan:
+        prompt = ("Create a Burmese short-form video content plan. Return ONLY valid JSON with keys "
+                  "hook, script, scenes. scenes must contain scene_number, purpose, description, dialogue, "
+                  "duration_seconds. Target about 180 seconds. Idea: " + idea.strip() +
+                  "\nCategory: " + (category or "general"))
+        extracted = self.complete_json(
+            system_prompt="You are a Burmese short-form video production planner. Output JSON only.",
+            user_prompt=prompt,
+            temperature=0.4,
+            max_tokens=None,
+        )
+        return _normalize_plan(extracted, idea)
 
 
 class CloudflareWorkersAIAdapter:
@@ -208,7 +250,8 @@ class CloudflareWorkersAIAdapter:
     def __init__(self, provider: ChatProvider) -> None:
         self.provider = provider
 
-    def create_content_plan(self, *, idea: str, category: str | None = None) -> ContentPlan:
+    def complete_json(self, *, system_prompt: str, user_prompt: str, temperature: float = 0.5, max_tokens: int = 1400) -> dict[str, Any]:
+        """Run a validated Cloudflare Workers AI inference call and parse JSON."""
         parsed = urlparse(self.provider.base_url.strip())
         account_path = parsed.path.rstrip("/")
         if (
@@ -224,19 +267,17 @@ class CloudflareWorkersAIAdapter:
         ):
             raise ValueError("Cloudflare Workers AI requires a canonical HTTPS account endpoint and @cf model")
 
-        prompt = (
-            "Create a Burmese short-form video content plan. Return ONLY valid JSON with keys "
-            "hook, script, scenes. scenes must contain scene_number, purpose, description, dialogue, "
-            "duration_seconds. Target about 180 seconds. Idea: " + idea.strip()
-            + "\nCategory: " + (category or "general")
-        )
         response = httpx.post(
             self.provider.base_url.rstrip("/") + "/" + self.provider.model,
-            headers={"Authorization": f"Bearer {self.provider.api_key}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self.provider.api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "NarrativForge/1.0",
+            },
             json={"messages": [
-                {"role": "system", "content": "You are a Burmese short-form video production planner. Output JSON only."},
-                {"role": "user", "content": prompt},
-            ], "max_tokens": 1400},
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ], "max_tokens": max_tokens},
             timeout=settings.ai_provider_timeout_seconds,
         )
         response.raise_for_status()
@@ -249,7 +290,21 @@ class CloudflareWorkersAIAdapter:
         content = result.get("response") if isinstance(result, dict) else None
         if not isinstance(content, str):
             raise ValueError("Cloudflare Workers AI returned no text content")
-        return _normalize_plan(_extract_json(content), idea)
+        return _extract_json(content)
+
+    def create_content_plan(self, *, idea: str, category: str | None = None) -> ContentPlan:
+        prompt = (
+            "Create a Burmese short-form video content plan. Return ONLY valid JSON with keys "
+            "hook, script, scenes. scenes must contain scene_number, purpose, description, dialogue, "
+            "duration_seconds. Target about 180 seconds. Idea: " + idea.strip()
+            + "\nCategory: " + (category or "general")
+        )
+        extracted = self.complete_json(
+            system_prompt="You are a Burmese short-form video production planner. Output JSON only.",
+            user_prompt=prompt,
+            max_tokens=1400,
+        )
+        return _normalize_plan(extracted, idea)
 
 
 class RoutedAIAdapter:
@@ -352,14 +407,15 @@ def _configured_chat_providers() -> list[ChatProvider]:
         priority += 1
 
     # 2. Cloudflare Workers AI: separately opted in; never reuse the Whisper secret.
+    cf_token = settings.cloudflare_ai_api_token or settings.cloudflare_api_token
     if (
         settings.cloudflare_account_id
-        and settings.cloudflare_api_token
+        and cf_token
         and settings.cloudflare_ai_free_tier_enabled
     ):
         providers.append(ChatProvider(
             name="cloudflare-ai",
-            api_key=settings.cloudflare_api_token,
+            api_key=cf_token,
             base_url=f"https://api.cloudflare.com/client/v4/accounts/{settings.cloudflare_account_id}/ai/run",
             model=settings.cloudflare_ai_model,
             priority=priority,
@@ -373,6 +429,21 @@ def _configured_chat_providers() -> list[ChatProvider]:
             api_key=settings.gemini_api_key,
             base_url=settings.gemini_base_url,
             model=settings.gemini_model,
+            priority=priority,
+        ))
+        priority += 1
+
+    # 3b. Pollinations: free OpenAI-compatible inference when opted in.
+    if (
+        settings.pollinations_api_key
+        and settings.pollinations_enabled
+        and settings.pollinations_chat_free_tier_enabled
+    ):
+        providers.append(ChatProvider(
+            name="pollinations",
+            api_key=settings.pollinations_api_key,
+            base_url="https://gen.pollinations.ai/v1",
+            model=settings.pollinations_chat_model,
             priority=priority,
         ))
         priority += 1
@@ -432,3 +503,63 @@ def _configured_chat_providers() -> list[ChatProvider]:
 def get_ai_adapter() -> AIAdapter:
     providers = _configured_chat_providers()
     return RoutedAIAdapter(providers) if providers else MockAIAdapter()
+
+
+def generate_structured_json(
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    task: str = "chat",
+    temperature: float = 0.5,
+    max_tokens: int = 1600,
+) -> tuple[dict[str, Any], str] | tuple[None, None]:
+    """Execute a structured JSON LLM prompt across the free-tier failover chain.
+
+    Returns ``(parsed_dict, provider_name)`` on success or ``(None, None)`` when
+    no live providers succeed, so callers can fall back deterministically.
+    """
+    providers = _configured_chat_providers()
+    if not providers:
+        return None, None
+
+    ordered = sorted(providers, key=lambda p: (p.priority, p.name))
+    attempts: list[str] = []
+    index = 0
+    while index < len(ordered):
+        provider = ordered[index]
+        adapter = (
+            CloudflareWorkersAIAdapter(provider)
+            if provider.name == "cloudflare-ai"
+            else OpenAICompatibleAdapter(provider)
+        )
+        try:
+            result = adapter.complete_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            try:
+                from .ai_usage_tracker import record_ai_usage
+                record_ai_usage(_provider_family(provider.name), task=task, success=True)
+            except Exception:
+                pass
+            return result, provider.name
+        except Exception as exc:
+            status = _http_status(exc)
+            family = _provider_family(provider.name)
+            attempts.append(f"{provider.name}:{status or type(exc).__name__}")
+            try:
+                from .ai_usage_tracker import record_ai_usage
+                record_ai_usage(family, task=task, success=False, error=str(status or exc))
+            except Exception:
+                pass
+            if status in {401, 403, 429}:
+                index += 1
+                while index < len(ordered) and _provider_family(ordered[index].name) == family:
+                    index += 1
+                continue
+            index += 1
+
+    logger.warning("Structured JSON generation exhausted free providers", extra={"task": task, "attempts": attempts})
+    return None, None

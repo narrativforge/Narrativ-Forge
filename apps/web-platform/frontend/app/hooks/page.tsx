@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "../../components/app-shell";
 import { ErrorState } from "../../components/domain-forms";
+import { apiBase } from "../../lib/api";
 
 // ─── Types ───────────────────────────────────────────────────────
 interface HookItem {
@@ -66,7 +67,7 @@ function SeoHookGenerator() {
     setError("");
     setResult(null);
     try {
-      const r = await fetch("/api/brain/seo/generate-hooks", {
+      const r = await fetch(`${apiBase}/brain/seo/generate-hooks`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -301,7 +302,7 @@ function HookLibrary() {
 
   async function load() {
     try {
-      const r = await fetch("/api/v1/hooks", { credentials: "include" });
+      const r = await fetch(`${apiBase}/hooks`, { credentials: "include" });
       const b = await r.json();
       if (!r.ok) throw new Error(b.detail ?? "Failed to load hooks");
       setItems(b as HookItem[]);
@@ -314,7 +315,7 @@ function HookLibrary() {
 
   async function add() {
     try {
-      const r = await fetch("/api/v1/hooks", {
+      const r = await fetch(`${apiBase}/hooks`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

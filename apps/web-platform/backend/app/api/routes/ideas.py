@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...models import Idea
+from ...services.ai_adapter import generate_structured_json
 from ..dependencies import get_current_membership, get_current_user, require_roles
 
 router = APIRouter(prefix="/ideas", tags=["ideas"])
@@ -59,3 +60,59 @@ def update_idea(idea_id: str, payload: IdeaUpdate, membership=Depends(get_curren
     db.commit()
     db.refresh(item)
     return item
+
+
+@router.delete("/{idea_id}", status_code=204)
+def delete_idea(idea_id: str, membership=Depends(get_current_membership), _: dict = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
+    item = db.query(Idea).filter(Idea.id == idea_id, Idea.organization_id == membership.organization_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Idea not found")
+    db.delete(item)
+    db.commit()
+    return None
+
+
+class IdeaBrainstormRequest(BaseModel):
+    topic: str = Field(default="Myanmar Mystery & Sci-Fi Shorts", min_length=1, max_length=200)
+    category: str = Field(default="mystery", max_length=100)
+
+
+@router.post("/brainstorm")
+def brainstorm_ideas(
+    payload: IdeaBrainstormRequest,
+    membership=Depends(get_current_membership),
+    _: dict = Depends(require_roles("owner", "editor")),
+):
+    """Brainstorm 3 Burmese/English short-form video story seeds via free AI chain."""
+    parsed, provider = generate_structured_json(
+        system_prompt=(
+            "You are a viral Burmese short-form content director. Generate 3 distinct video story ideas. "
+            "Respond ONLY with valid JSON: {\"ideas\":[{\"title\":\"...\",\"concept\":\"...\",\"category\":\"...\",\"hook\":\"...\"}]}"
+        ),
+        user_prompt=f"Topic: {payload.topic}\nCategory: {payload.category}",
+        task="idea_brainstorm",
+        temperature=0.75,
+        max_tokens=900,
+    )
+    ideas_list = parsed.get("ideas") if isinstance(parsed, dict) and isinstance(parsed.get("ideas"), list) else []
+    cleaned = [
+        {
+            "title": str(item.get("title") or "").strip()[:200],
+            "concept": str(item.get("concept") or "").strip()[:1000],
+            "category": str(item.get("category") or payload.category).strip()[:80],
+            "hook": str(item.get("hook") or "").strip()[:300],
+        }
+        for item in ideas_list
+        if isinstance(item, dict) and item.get("title")
+    ][:3]
+    if not cleaned:
+        t = payload.topic.strip()
+        cleaned = [
+            {
+                "title": f"{t}: The Untold Secret",
+                "concept": f"Explore a surprising 60-second angle on {t} with a dramatic plot twist.",
+                "category": payload.category,
+                "hook": f"လူအများ မသိသေးတဲ့ {t} ရဲ့ နောက်ကွယ်က လျှို့ဝှက်ချက်…",
+            }
+        ]
+    return {"ideas": cleaned, "provider": provider or "template-fallback"}

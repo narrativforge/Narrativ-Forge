@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AppShell } from "../../../components/app-shell";
 import { api } from "../../../lib/api";
 import {
@@ -33,6 +34,12 @@ interface TimelineTrackClip {
 export default function TimelineStudioPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadTime, setPlayheadTime] = useState(0.0);
+  const [timelineTitle, setTimelineTitle] = useState("Neo-Noir 9:16 Master Timeline");
+  const [duckingLevel, setDuckingLevel] = useState("-14");
+  const [saving, setSaving] = useState(false);
+  const [savedTimelineId, setSavedTimelineId] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const totalDuration = 60.0;
 
   // Multi-tracks
@@ -71,6 +78,37 @@ export default function TimelineStudioPage() {
   ]);
 
   useEffect(() => {
+    try {
+      const soundscapeRaw = localStorage.getItem("narrativ-studio-soundscape-v1");
+      if (soundscapeRaw) {
+        const parsed = JSON.parse(soundscapeRaw);
+        if (parsed?.track?.title) {
+          setBgmTrack([
+            {
+              id: parsed.track.id || "bgm-synced",
+              name: parsed.track.title,
+              start: 0.0,
+              duration: Math.min(45.0, Number(parsed.track.duration_seconds) || 30.0),
+              color: "#7c3aed",
+            },
+          ]);
+        }
+        if (parsed?.duckingLevel) {
+          setDuckingLevel(String(parsed.duckingLevel));
+        }
+      }
+      const savedRaw = localStorage.getItem("narrativ-active-timeline-v1");
+      if (savedRaw) {
+        const saved = JSON.parse(savedRaw);
+        if (saved?.id) setSavedTimelineId(String(saved.id));
+        if (saved?.title) setTimelineTitle(String(saved.title));
+      }
+    } catch {
+      // Ignore malformed browser storage
+    }
+  }, []);
+
+  useEffect(() => {
     let timer: any;
     if (isPlaying) {
       timer = setInterval(() => {
@@ -79,6 +117,90 @@ export default function TimelineStudioPage() {
     }
     return () => clearInterval(timer);
   }, [isPlaying]);
+
+  async function handleSaveTimeline() {
+    setSaving(true);
+    setSaveError(null);
+    setSaveNotice(null);
+    const tracksPayload = {
+      video_track: videoTrack.map((c) => ({
+        clip_id: c.id,
+        name: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+      })),
+      broll_track: brollTrack.map((c) => ({
+        clip_id: c.id,
+        name: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+      })),
+      voice_track: voiceTrack.map((c) => ({
+        clip_id: c.id,
+        name: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+      })),
+      bgm_track: bgmTrack.map((c) => ({
+        clip_id: c.id,
+        name: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+        ducking_db: Number(duckingLevel),
+      })),
+      sfx_track: sfxTrack.map((c) => ({
+        clip_id: c.id,
+        name: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+      })),
+      subtitle_track: subtitleTrack.map((c) => ({
+        clip_id: c.id,
+        text: c.name,
+        start_time: c.start,
+        end_time: Number((c.start + c.duration).toFixed(2)),
+      })),
+    };
+    const totalLen = Math.max(
+      ...videoTrack.map((c) => c.start + c.duration),
+      ...voiceTrack.map((c) => c.start + c.duration),
+      30.0
+    );
+    try {
+      const res = await api.saveTimeline({
+        title: timelineTitle.trim() || "Neo-Noir 9:16 Master Timeline",
+        target_aspect_ratio: "9:16",
+        tracks: tracksPayload,
+        duration_seconds: totalLen,
+      });
+      const persistedId = res?.id ? String(res.id) : null;
+      setSavedTimelineId(persistedId);
+      localStorage.setItem(
+        "narrativ-active-timeline-v1",
+        JSON.stringify({
+          id: persistedId,
+          title: res?.title || timelineTitle,
+          tracks: tracksPayload,
+          duration_seconds: res?.duration_seconds || totalLen,
+          savedAt: new Date().toISOString(),
+        })
+      );
+      setSaveNotice(
+        `Timeline saved (${persistedId ? `ID: ${persistedId.slice(0, 8)}...` : "OK"}). Ready for Quality Control verification.`
+      );
+    } catch (err: any) {
+      setSaveError(err?.message || "Failed to save multi-track timeline.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const activeVideoClip =
+    videoTrack.find((c) => playheadTime >= c.start && playheadTime < c.start + c.duration) ||
+    videoTrack[0];
+  const activeSubtitleClip =
+    subtitleTrack.find((c) => playheadTime >= c.start && playheadTime < c.start + c.duration) ||
+    subtitleTrack[0];
 
   const renderTrackRow = (label: string, icon: any, clips: TimelineTrackClip[], trackHeight = 36) => {
     const Icon = icon;
@@ -251,8 +373,12 @@ export default function TimelineStudioPage() {
               {/* Dynamic Center Simulation */}
               <div style={{ textAlign: "center", color: "#f8fafc" }}>
                 <Film size={28} color="#38bdf8" style={{ margin: "0 auto 8px auto" }} />
-                <div style={{ fontSize: "13px", fontWeight: 600 }}>Alleyway Neo-Noir</div>
-                <div style={{ fontSize: "11px", color: "#64748b" }}>Speed: 1.0x (Normal)</div>
+                <div style={{ fontSize: "13px", fontWeight: 600 }}>
+                  {activeVideoClip?.name || "Alleyway Neo-Noir"}
+                </div>
+                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                  Speed: 1.0x • T+{playheadTime.toFixed(1)}s
+                </div>
               </div>
 
               {/* Live Burmese Subtitle Overlay */}
@@ -266,7 +392,7 @@ export default function TimelineStudioPage() {
                 color: "#facc15",
                 textShadow: "0 2px 4px rgba(0,0,0,0.9)",
               }}>
-                ရန်ကုန်မြို့ကြီးရဲ့ အမှောင်ထုထဲမှာ...
+                {activeSubtitleClip?.name || "ရန်ကုန်မြို့ကြီးရဲ့ အမှောင်ထုထဲမှာ..."}
               </div>
             </div>
           </div>
@@ -296,41 +422,103 @@ export default function TimelineStudioPage() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", background: "#080d1a", padding: "14px", borderRadius: "10px" }}>
                 <div>
                   <div style={{ fontSize: "11px", color: "#64748b" }}>Cut Points</div>
-                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#38bdf8" }}>5 Clips</div>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#38bdf8" }}>{videoTrack.length} Clips</div>
                 </div>
                 <div>
                   <div style={{ fontSize: "11px", color: "#64748b" }}>Audio Ducking</div>
-                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#10b981" }}>-14 dB Active</div>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#10b981" }}>{duckingLevel} dB Active</div>
                 </div>
                 <div>
                   <div style={{ fontSize: "11px", color: "#64748b" }}>Transitions</div>
-                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#f59e0b" }}>3 Whooshes</div>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "#f59e0b" }}>{sfxTrack.length} SFX</div>
                 </div>
+              </div>
+
+              <div style={{ marginTop: "14px" }}>
+                <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "6px" }}>
+                  Timeline Project Title
+                </label>
+                <input
+                  type="text"
+                  value={timelineTitle}
+                  onChange={(e) => setTimelineTitle(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "9px 12px",
+                    background: "#080d1a",
+                    border: "1px solid #1e293b",
+                    borderRadius: "8px",
+                    color: "#f8fafc",
+                    fontSize: "13px",
+                  }}
+                />
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "12px", marginTop: "24px" }}>
-              <button
-                type="button"
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "8px",
-                  padding: "12px",
-                  background: "linear-gradient(135deg, #0284c7, #0369a1)",
-                  border: "none",
+            <div>
+              {saveError && (
+                <div style={{
+                  marginTop: "14px",
+                  padding: "10px 12px",
                   borderRadius: "8px",
-                  color: "#ffffff",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                <CheckCircle2 size={16} />
-                Save Multi-Track Timeline
-              </button>
+                  background: "rgba(239, 68, 68, 0.12)",
+                  border: "1px solid rgba(239, 68, 68, 0.4)",
+                  color: "#fca5a5",
+                  fontSize: "12.5px",
+                }}>
+                  {saveError}
+                </div>
+              )}
+
+              {saveNotice && (
+                <div style={{
+                  marginTop: "14px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: "rgba(16, 185, 129, 0.12)",
+                  border: "1px solid rgba(16, 185, 129, 0.4)",
+                  color: "#6ee7b7",
+                  fontSize: "12.5px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "10px",
+                }}>
+                  <span>{saveNotice}</span>
+                  <Link
+                    href="/studio/qc"
+                    style={{ color: "#38bdf8", fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+                  >
+                    Open QC Gate →
+                  </Link>
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "12px", marginTop: "18px" }}>
+                <button
+                  type="button"
+                  onClick={handleSaveTimeline}
+                  disabled={saving}
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "8px",
+                    padding: "12px",
+                    background: saving ? "#334155" : "linear-gradient(135deg, #0284c7, #0369a1)",
+                    border: "none",
+                    borderRadius: "8px",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    cursor: saving ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <CheckCircle2 size={16} />
+                  {saving ? "Saving to Database..." : savedTimelineId ? "Update Saved Timeline" : "Save Multi-Track Timeline"}
+                </button>
+              </div>
             </div>
           </div>
 

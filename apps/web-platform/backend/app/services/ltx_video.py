@@ -76,6 +76,7 @@ class LTXVideoService:
         self.timeout_seconds = float(timeout_seconds or STREAM_TIMEOUT)
         self._base_headers = {}
         if hf_token:
+            self._base_headers["Authorization"] = f"Bearer {hf_token}"
             self._base_headers["HF-Token"] = hf_token
 
     # -----------------------------------------------------------------------

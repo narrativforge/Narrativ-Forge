@@ -40,7 +40,9 @@ from ...services.kling_video import (
     KlingVideoResult,
     KlingVideoService,
 )
+from ...services.ai_adapter import generate_structured_json
 from ...services.ltx_video import LTXVideoError, LTXVideoService
+from ...services.storyboard_generator import StoryboardGeneratorService
 from ...services.storage import (
     StorageError,
     build_object_key,
@@ -463,6 +465,66 @@ async def ltx_generate(
         width=result.width,
         height=result.height,
     )
+
+
+class StoryboardMotionRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] = "9:16"
+    duration_seconds: float = Field(default=6.0, ge=3.0, le=30.0)
+
+
+@router.post(
+    "/storyboard-motion",
+    summary="Generate free-tier AI keyframes + Ken Burns motion reel (always available fallback)",
+)
+def generate_storyboard_motion(
+    body: StoryboardMotionRequest,
+    _=Depends(require_roles("owner", "editor")),
+):
+    """Build 3 AI-choreographed keyframe images via Pollinations FLUX for browser WebM/Canvas rendering."""
+    beat_defaults = [
+        ("Opening Establishing Shot", f"{body.prompt}, wide establishing cinematic shot", "zoom_in"),
+        ("Mid-Scene Action Progression", f"{body.prompt}, dynamic medium close-up motion", "pan_right"),
+        ("Dramatic Climax Reveal", f"{body.prompt}, dramatic hero close-up lighting", "zoom_out"),
+    ]
+    parsed, ai_provider = generate_structured_json(
+        system_prompt=(
+            "Split a short video prompt into 3 cinematic camera keyframes. Respond ONLY with valid JSON: "
+            "{\"frames\":[{\"caption\":\"...\",\"visual_prompt\":\"concise English visual prompt\","
+            "\"motion_effect\":\"zoom_in|zoom_out|pan_left|pan_right\"}]}"
+        ),
+        user_prompt=f"Prompt: {body.prompt}\nAspect Ratio: {body.aspect_ratio}\nTotal Seconds: {body.duration_seconds}",
+        task="storyboard_motion",
+        temperature=0.65,
+        max_tokens=800,
+    )
+    ai_frames = parsed.get("frames") if isinstance(parsed, dict) and isinstance(parsed.get("frames"), list) else []
+    per_sec = round(body.duration_seconds / 3.0, 1)
+    frames = []
+    for idx, (def_cap, def_vis, def_fx) in enumerate(beat_defaults):
+        f_ai = ai_frames[idx] if idx < len(ai_frames) and isinstance(ai_frames[idx], dict) else {}
+        vis_prompt = str(f_ai.get("visual_prompt") or def_vis).strip()
+        frames.append({
+            "scene_number": idx + 1,
+            "caption": str(f_ai.get("caption") or def_cap).strip()[:120],
+            "visual_prompt": vis_prompt,
+            "motion_effect": str(f_ai.get("motion_effect") or def_fx),
+            "duration_seconds": per_sec,
+            "image_url": StoryboardGeneratorService.build_storyboard_url(
+                prompt=vis_prompt,
+                aspect_ratio=body.aspect_ratio,
+                model="flux",
+                seed=42 + idx * 101,
+                enhance=True,
+            ),
+        })
+    return {
+        "provider": "pollinations-flux-motion",
+        "ai_director": ai_provider or "deterministic",
+        "aspect_ratio": body.aspect_ratio,
+        "duration_seconds": body.duration_seconds,
+        "frames": frames,
+    }
 
 
 @router.post(

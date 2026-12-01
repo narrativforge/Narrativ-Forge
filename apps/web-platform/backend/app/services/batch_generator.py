@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..models import Episode, Scene, Script, Series
-from .hook_engineering import CANONICAL_HOOK_TEMPLATES
+from .ai_adapter import generate_structured_json
+from .hook_engineering import CANONICAL_HOOK_TEMPLATES, canonicalize_hook_type
 
 
 @dataclass(frozen=True)
@@ -95,38 +96,69 @@ def generate_5_episode_batch(
     if not theme:
         raise ValueError("theme is required")
     target_duration = max(60, min(300, int(target_duration_seconds or 180)))
+    burmese_digits = ("၁", "၂", "၃", "၄", "၅")
+    hook_dur = min(15, target_duration // 3)
+    payoff_dur = 15
+    body_dur = target_duration - hook_dur - payoff_dur
+
+    ai_episodes: list[dict[str, Any]] | None = None
+    parsed, _provider = generate_structured_json(
+        system_prompt=(
+            "You are a Burmese short-form series screenwriter. Create a 5-episode cohesive story arc in natural Burmese. "
+            "Respond ONLY with valid JSON: {\"episodes\":[{\"episode_number\":1,\"title\":\"...\",\"hook\":\"...\","
+            "\"hook_family\":\"mystery|shock|warning|contrarian|number|question|personal_story|cliffhanger\","
+            "\"synopsis\":\"...\",\"cliffhanger\":\"...\",\"body_dialogue\":\"...\"}]}"
+        ),
+        user_prompt=f"Theme: {theme}\nCategory: {category or 'general'}\nTarget seconds per episode: {target_duration}",
+        task="batch_series",
+        temperature=0.6,
+        max_tokens=2000,
+    )
+    if isinstance(parsed, dict) and isinstance(parsed.get("episodes"), list) and len(parsed["episodes"]) >= 5:
+        ai_episodes = parsed["episodes"][:5]
 
     outlines: list[BatchEpisodeOutline] = []
     for idx, arc in enumerate(EPISODE_ARCS, start=1):
-        hook_fam = arc["hook_family"]
-        template = CANONICAL_HOOK_TEMPLATES.get(hook_fam, "ဒီအကြောင်းကို သိထားသင့်တာက…")
-        hook_text = f"{template} {theme}"
-        title = f"{arc['title_prefix']}: {theme}"
-        synopsis = arc["synopsis_template"].format(theme=theme)
-        cliffhanger = arc["cliffhanger"]
+        ep_ai = ai_episodes[idx - 1] if ai_episodes and isinstance(ai_episodes[idx - 1], dict) else None
+        raw_fam = str(ep_ai.get("hook_family") if ep_ai else arc["hook_family"])
+        hook_fam = canonicalize_hook_type(raw_fam)
+        if not ep_ai or not ep_ai.get("synopsis") or not ep_ai.get("hook"):
+            template = CANONICAL_HOOK_TEMPLATES.get(hook_fam, "ဒီအကြောင်းကို သိထားသင့်တာက…")
+            hook_text = f"{template} {theme}"
+            title = f"{arc['title_prefix']}: {theme}"
+            synopsis = arc["synopsis_template"].format(theme=theme)
+            cliffhanger = arc["cliffhanger"]
+            body_dialogue = synopsis
+        else:
+            raw_title = str(ep_ai.get("title") or "").strip()
+            prefix = f"အပိုင်း {burmese_digits[idx - 1]} — "
+            title = raw_title if "အပိုင်း" in raw_title else f"{prefix}{raw_title or theme}"
+            hook_text = str(ep_ai["hook"]).strip()
+            synopsis = str(ep_ai["synopsis"]).strip()
+            cliffhanger = str(ep_ai.get("cliffhanger") or arc["cliffhanger"]).strip()
+            body_dialogue = str(ep_ai.get("body_dialogue") or synopsis).strip()
 
-        scene_duration = target_duration // 3
         scenes = [
             {
                 "scene_number": 1,
                 "purpose": "hook",
-                "description": f"မျက်စိဖမ်းစားမယ့် Opening Hook — {hook_fam.upper()} ပုံစံဖြင့် စတင်ခြင်း",
+                "description": f"Opening Hook ({hook_fam.upper()}) — {title}",
                 "dialogue": hook_text,
-                "duration_seconds": min(15, scene_duration),
+                "duration_seconds": hook_dur,
             },
             {
                 "scene_number": 2,
                 "purpose": "body",
-                "description": f"အဓိက အကြောင်းအရာ ရှင်းလင်းချက် — {theme}",
-                "dialogue": synopsis,
-                "duration_seconds": target_duration - min(15, scene_duration) - 15,
+                "description": f"Main narrative development — {title}",
+                "dialogue": body_dialogue,
+                "duration_seconds": body_dur,
             },
             {
                 "scene_number": 3,
                 "purpose": "payoff",
                 "description": "နိဂုံးချုပ်နှင့် နောက်အပိုင်းသို့ ဆက်စပ်ပေးသော Cliffhanger",
                 "dialogue": cliffhanger,
-                "duration_seconds": 15,
+                "duration_seconds": payoff_dur,
             },
         ]
 

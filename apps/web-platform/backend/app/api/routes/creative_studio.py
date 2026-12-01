@@ -421,6 +421,7 @@ def get_timeline_project(
 @router.post("/qc/evaluate")
 def evaluate_timeline_quality(
     payload: Dict[str, Any],
+    membership=Depends(get_current_membership),
     db: Session = Depends(get_db),
 ):
     """Module 8: Validate A/V sync, clipping, black frames, subtitle readability."""
@@ -429,19 +430,24 @@ def evaluate_timeline_quality(
 
     timeline_id = payload.get("timeline_id")
     if timeline_id:
-        report = QualityControlReport(
-            timeline_id=timeline_id,
-            overall_score=qc_result["overall_score"],
-            black_frames_detected=qc_result["black_frames_detected"],
-            frozen_frames_detected=qc_result["frozen_frames_detected"],
-            audio_clipping_events=qc_result["audio_clipping_events"],
-            av_sync_offset_ms=qc_result["av_sync_offset_ms"],
-            subtitle_sync_status=qc_result["subtitle_sync_status"],
-            passed=qc_result["passed"],
-            issues_json=json.dumps(qc_result["issues"]),
-        )
-        db.add(report)
-        db.commit()
-        db.refresh(report)
+        timeline_q = db.query(TimelineProject).filter(TimelineProject.id == timeline_id)
+        org_id = _get_org_id(membership)
+        if org_id:
+            timeline_q = timeline_q.filter(TimelineProject.organization_id == org_id)
+        if timeline_q.first():
+            report = QualityControlReport(
+                timeline_id=timeline_id,
+                overall_score=qc_result["overall_score"],
+                black_frames_detected=qc_result["black_frames_detected"],
+                frozen_frames_detected=qc_result["frozen_frames_detected"],
+                audio_clipping_events=qc_result["audio_clipping_events"],
+                av_sync_offset_ms=qc_result["av_sync_offset_ms"],
+                subtitle_sync_status=qc_result["subtitle_sync_status"],
+                passed=qc_result["passed"],
+                issues_json=json.dumps(qc_result["issues"]),
+            )
+            db.add(report)
+            db.commit()
+            db.refresh(report)
 
     return qc_result

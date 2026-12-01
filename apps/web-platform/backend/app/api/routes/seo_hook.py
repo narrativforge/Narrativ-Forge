@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...core.config import settings
+from ...services.ai_adapter import generate_structured_json
 from ..dependencies import get_current_user
 
 log = logging.getLogger("narrativ.seo_hook")
@@ -52,55 +53,19 @@ class HookResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Internal LLM helper — uses OpenRouter free tier via httpx (same as ai_adapter)
+# Internal LLM helper — uses shared free-tier failover chain
 # ---------------------------------------------------------------------------
 
-def _get_openrouter_key() -> str:
-    return (
-        getattr(settings, "openrouter_api_key", "")
-        or getattr(settings, "OPENROUTER_API_KEY", "")
-        or getattr(settings, "admin_openrouter_api_key", "")
-        or getattr(settings, "ADMIN_OPENROUTER_API_KEY", "")
-        or ""
+def _call_free_llm_hooks(system: str, user: str) -> dict | None:
+    """Query the shared multi-provider free LLM chain (Groq -> CF AI -> Pollinations -> OpenRouter -> Cohere)."""
+    parsed, _provider = generate_structured_json(
+        system_prompt=system,
+        user_prompt=user,
+        task="seo_hooks",
+        temperature=0.7,
+        max_tokens=900,
     )
-
-
-def _get_free_model() -> str:
-    return getattr(
-        settings,
-        "DEFAULT_FREE_MODEL",
-        "meta-llama/llama-3.1-8b-instruct:free",
-    )
-
-
-def _call_openrouter_sync(system: str, user: str) -> str:
-    """Synchronous httpx call to OpenRouter — consistent with ai_adapter pattern."""
-    api_key = _get_openrouter_key()
-    if not api_key:
-        return ""
-    try:
-        resp = httpx.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": _get_free_model(),
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "temperature": 0.7,
-            },
-            timeout=getattr(settings, "ai_provider_timeout_seconds", 30.0),
-        )
-        resp.raise_for_status()
-        choices = resp.json().get("choices") or []
-        return ((choices[0] if choices else {}).get("message") or {}).get("content", "")
-    except Exception as exc:
-        log.warning(f"OpenRouter SEO hook call failed: {exc}")
-        return ""
+    return parsed
 
 
 # ---------------------------------------------------------------------------
@@ -151,27 +116,31 @@ def generate_seo_hooks(
         f"Plot Summary: {payload.plot_summary[:1500]}"
     )
 
-    raw = _call_openrouter_sync(system_prompt, user_prompt)
+    parsed = _call_free_llm_hooks(system_prompt, user_prompt)
 
     hooks_data: list[dict] = []
     best_hook = ""
     seo_keywords: list[str] = []
 
-    if raw:
-        # Strip markdown fences if present
-        text = raw.strip()
-        if text.startswith("```"):
-            lines = text.splitlines()[1:]
-            if lines and lines[-1].strip() == "```":
-                lines = lines[:-1]
-            text = "\n".join(lines).strip()
-        try:
-            parsed = _json.loads(text)
-            hooks_data = parsed.get("hooks", [])
-            best_hook = parsed.get("best_hook", "")
-            seo_keywords = parsed.get("seo_keywords", [])
-        except Exception:
-            log.warning("SEO hook LLM response was not valid JSON; using fallback")
+    if isinstance(parsed, dict):
+        raw_hooks = parsed.get("hooks") or []
+        for idx, item in enumerate(raw_hooks):
+            if not isinstance(item, dict) or not item.get("hook_text"):
+                continue
+            raw_score = item.get("score", 0.75)
+            try:
+                score = max(0.0, min(1.0, float(raw_score)))
+            except (TypeError, ValueError):
+                score = 0.75
+            hooks_data.append({
+                "style": str(item.get("style") or ("curiosity", "suspense", "trending", "question", "bold")[idx % 5]),
+                "hook_text": str(item.get("hook_text")).strip()[:200],
+                "score": score,
+                "reasoning": str(item.get("reasoning") or "AI engagement analysis").strip()[:300],
+            })
+        best_hook = str(parsed.get("best_hook") or "")
+        raw_kw = parsed.get("seo_keywords") or []
+        seo_keywords = [str(k).strip() for k in raw_kw if str(k).strip()][:10]
 
     if not hooks_data:
         hooks_data, best_hook, seo_keywords = _fallback_hooks(

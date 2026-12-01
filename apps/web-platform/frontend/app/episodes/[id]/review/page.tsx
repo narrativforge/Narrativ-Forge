@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AppShell } from "../../../../components/app-shell";
 import { ErrorState } from "../../../../components/domain-forms";
+import { apiBase } from "../../../../lib/api";
 
 import { CheckCircle2 } from "lucide-react";
 
@@ -23,7 +24,7 @@ export default function ReviewCenterPage() {
 
   async function load() {
     try {
-      const response = await fetch("/api/v1/episodes/" + id + "/review", { credentials: "include" });
+      const response = await fetch(`${apiBase}/episodes/${id}/review`, { credentials: "include" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail ?? "Review load failed");
       setReview(body); setChecks(body.checklist);
@@ -40,13 +41,16 @@ export default function ReviewCenterPage() {
   async function loadThumbnails() {
     try {
       setThumbBusy(true);
-      const res = await fetch("/api/v1/episodes/" + id + "/review/thumbnails", { credentials: "include" });
+      const res = await fetch(`${apiBase}/episodes/${id}/review/thumbnails`, { credentials: "include" });
       if (res.ok) {
         const body = await res.json();
         setThumbnailData(body);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setError(err.detail ?? `Thumbnail load failed (HTTP ${res.status})`);
       }
-    } catch {
-      // safe fallback
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Thumbnail load failed");
     } finally {
       setThumbBusy(false);
     }
@@ -55,7 +59,7 @@ export default function ReviewCenterPage() {
   async function approveThumb(c: any) {
     try {
       setThumbBusy(true);
-      const res = await fetch("/api/v1/episodes/" + id + "/review/thumbnails/approve", {
+      const res = await fetch(`${apiBase}/episodes/${id}/review/thumbnails/approve`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -70,6 +74,9 @@ export default function ReviewCenterPage() {
         setMessage(`Thumbnail candidate '${c.id}' approved.`);
         await load();
         await loadThumbnails();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setError(err.detail ?? `Thumbnail approval failed (HTTP ${res.status})`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to approve thumbnail");
@@ -83,7 +90,7 @@ export default function ReviewCenterPage() {
   async function action(path: string) {
     setBusy(true); setError(""); setMessage("");
     try {
-      const response = await fetch("/api/v1/episodes/" + id + "/review" + path, {
+      const response = await fetch(`${apiBase}/episodes/${id}/review${path}`, {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...checks, critical_issues: issues.split("\n").filter(Boolean), notes })
       });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "../../../components/app-shell";
 import { api } from "../../../lib/api";
 import {
@@ -26,7 +27,15 @@ interface QCIssue {
 }
 
 export default function QualityControlPage() {
+  const router = useRouter();
   const [evaluating, setEvaluating] = useState(false);
+  const [qcError, setQcError] = useState<string | null>(null);
+  const [hasVerifiedLive, setHasVerifiedLive] = useState(false);
+  const [savedTimeline, setSavedTimeline] = useState<{
+    id?: string;
+    title?: string;
+    tracks?: any;
+  } | null>(null);
   const [qcReport, setQcReport] = useState<any>({
     overall_score: 96,
     black_frames_detected: 0,
@@ -45,23 +54,44 @@ export default function QualityControlPage() {
     ],
   });
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("narrativ-active-timeline-v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setSavedTimeline(parsed);
+        }
+      }
+    } catch {
+      // Ignore malformed storage
+    }
+  }, []);
+
   async function handleRunQC() {
     setEvaluating(true);
+    setQcError(null);
+    const defaultTracks = {
+      video_track: [
+        { clip_id: "c1", start_time: 0.0, end_time: 4.5 },
+        { clip_id: "c2", start_time: 4.5, end_time: 10.0 },
+      ],
+      voice_track: [{ start_time: 0.5, end_time: 9.8 }],
+      subtitle_track: [{ start_time: 0.5, end_time: 9.8 }],
+    };
     try {
       const res = await api.evaluateQC({
-        timeline_id: "active-timeline-01",
-        tracks: {
-          video_track: [
-            { clip_id: "c1", start_time: 0.0, end_time: 4.5 },
-            { clip_id: "c2", start_time: 4.5, end_time: 10.0 },
-          ],
-          voice_track: [{ start_time: 0.5, end_time: 9.8 }],
-          subtitle_track: [{ start_time: 0.5, end_time: 9.8 }],
-        },
+        timeline_id: savedTimeline?.id || undefined,
+        tracks: savedTimeline?.tracks || defaultTracks,
       });
-      if (res) setQcReport(res);
-    } catch {
-      // Fallback preview
+      if (res) {
+        setQcReport(res);
+        setHasVerifiedLive(true);
+      }
+    } catch (err: any) {
+      setQcError(
+        err?.message || "Quality Control backend check failed. Check your session login and backend connectivity."
+      );
     } finally {
       setEvaluating(false);
     }
@@ -123,6 +153,12 @@ export default function QualityControlPage() {
             <h1 style={{ fontSize: "36px", fontWeight: 800, color: "#f8fafc", margin: "12px 0 6px 0" }}>
               Score: {qcReport.overall_score} / 100
             </h1>
+            <div style={{ fontSize: "12px", color: "#38bdf8", marginBottom: "6px" }}>
+              {savedTimeline?.title
+                ? `Target Timeline: ${savedTimeline.title}${savedTimeline.id ? ` (${savedTimeline.id.slice(0, 8)}...)` : ""}`
+                : "Target Timeline: Default Studio Sample (Save a timeline in Timeline Studio to bind an ID)"}
+              {!hasVerifiedLive && " • Preview estimate (click Re-Run Complete QC Audit to persist report)"}
+            </div>
             <p style={{ fontSize: "14px", color: "#94a3b8", margin: 0 }}>
               {qcReport.passed
                 ? "အသံနှင့် ရုပ်သံ ချိန်ညှိမှု ကောင်းမွန်ပြီး အနက်ရောင် frame သို့မဟုတ် အသံကွဲခြင်း မတွေ့ရှိပါ။ Export ပြုလုပ်နိုင်ပါပြီ။"
@@ -236,11 +272,27 @@ export default function QualityControlPage() {
             ))}
           </div>
 
+          {/* Error Banner */}
+          {qcError && (
+            <div style={{
+              marginTop: "16px",
+              padding: "10px 14px",
+              background: "rgba(239, 68, 68, 0.12)",
+              border: "1px solid rgba(239, 68, 68, 0.4)",
+              borderRadius: "8px",
+              color: "#fca5a5",
+              fontSize: "13px",
+            }}>
+              {qcError}
+            </div>
+          )}
+
           {/* Export Action */}
           <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid #1e293b", display: "flex", justifyContent: "flex-end" }}>
             <button
               type="button"
               disabled={!qcReport.passed}
+              onClick={() => router.push("/video-composer")}
               style={{
                 display: "flex",
                 alignItems: "center",

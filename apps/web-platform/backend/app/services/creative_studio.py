@@ -5,6 +5,8 @@ import logging
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
+from .ai_adapter import generate_structured_json
+
 logger = logging.getLogger(__name__)
 
 
@@ -27,7 +29,6 @@ class CreativeStudioService:
         Module 1: Reference Intelligence
         Extracts cinematic profile (camera movement, pacing, lighting, color palette, story structure).
         """
-        # Determine pacing based on duration
         estimated_shots = max(4, int(duration_seconds / 3.2))
         cuts_per_min = round((estimated_shots / max(duration_seconds, 1.0)) * 60, 1)
 
@@ -36,6 +37,45 @@ class CreativeStudioService:
             style_tags = ["Hyper-Paced Action", "Handheld Shaky-Cam", "Fast Whip-Pans", "Impact Strobe"]
         elif "drama" in title.lower() or "story" in title.lower():
             style_tags = ["Slow-Burn Drama", "Golden Hour Volumetric", "Lingering Close-Ups", "Emotional Arc"]
+
+        dominant_mood = "Teal & Warm Amber Contrast"
+        lighting_style = "Volumetric Fog & Rim-Lighting Keys"
+        hex_colors = ["#080D1A", "#0E7490", "#F59E0B", "#1E293B", "#38BDF8"]
+        hook_technique = "Question & Visual Pattern Interrupt"
+        bpm = 128
+
+        parsed, _provider = generate_structured_json(
+            system_prompt=(
+                "You are a film cinematography analyst. Extract style, color, pacing, and story profile. "
+                "Respond ONLY with valid JSON: "
+                "{\"style_tags\":[\"...\"],\"dominant_mood\":\"...\",\"lighting_style\":\"...\","
+                "\"hex_colors\":[\"#....\",\"#....\",\"#....\"],\"hook_technique\":\"...\",\"detected_bpm\":120}"
+            ),
+            user_prompt=(
+                f"Reference Title: {title}\nURL/Source: {file_url}\nDuration: {duration_seconds}s\n"
+                f"Notes: {user_notes or 'None'}"
+            ),
+            task="reference_analysis",
+            temperature=0.5,
+            max_tokens=700,
+        )
+        if isinstance(parsed, dict):
+            if isinstance(parsed.get("style_tags"), list) and parsed["style_tags"]:
+                ai_tags = [str(t).strip() for t in parsed["style_tags"] if str(t).strip()][:6]
+                if "action" in (title + " " + (user_notes or "")).lower() and "Hyper-Paced Action" not in ai_tags:
+                    ai_tags.insert(0, "Hyper-Paced Action")
+                style_tags = ai_tags
+            dominant_mood = str(parsed.get("dominant_mood") or dominant_mood)
+            lighting_style = str(parsed.get("lighting_style") or lighting_style)
+            if isinstance(parsed.get("hex_colors"), list) and parsed["hex_colors"]:
+                valid_hex = [str(c).strip() for c in parsed["hex_colors"] if str(c).strip().startswith("#")][:5]
+                if valid_hex:
+                    hex_colors = valid_hex
+            hook_technique = str(parsed.get("hook_technique") or hook_technique)
+            try:
+                bpm = max(60, min(190, int(parsed.get("detected_bpm") or bpm)))
+            except (TypeError, ValueError):
+                pass
 
         camera_movement = {
             "tracking_shots_percent": 35,
@@ -46,14 +86,14 @@ class CreativeStudioService:
         }
 
         color_palette = {
-            "dominant_mood": "Teal & Warm Amber Contrast",
-            "hex_colors": ["#080D1A", "#0E7490", "#F59E0B", "#1E293B", "#38BDF8"],
-            "lighting_style": "Volumetric Fog & Rim-Lighting Keys",
+            "dominant_mood": dominant_mood,
+            "hex_colors": hex_colors,
+            "lighting_style": lighting_style,
             "contrast_ratio": "High-Key Dramatic",
         }
 
         music_rhythm = {
-            "detected_bpm": 128,
+            "detected_bpm": bpm,
             "rhythm_type": "Driving 4/4 Orchestral Pulse",
             "recommended_beat_drop_sec": round(min(12.0, duration_seconds * 0.25), 1),
             "climax_drop_sec": round(min(45.0, duration_seconds * 0.75), 1),
@@ -61,7 +101,7 @@ class CreativeStudioService:
 
         storytelling_structure = {
             "hook_duration_sec": 3.0,
-            "hook_technique": "Question & Visual Pattern Interrupt",
+            "hook_technique": hook_technique,
             "rising_action_duration_sec": round(duration_seconds * 0.5, 1),
             "climax_duration_sec": round(duration_seconds * 0.3, 1),
             "cliffhanger_cta_sec": round(duration_seconds * 0.15, 1),
@@ -149,7 +189,7 @@ class CreativeStudioService:
         2. Fast-Paced Social (9:16 vertical viral)
         3. Emotional Storytelling
         """
-        return [
+        defaults = [
             {
                 "concept_type": "epic_cinematic",
                 "title": f"Epic Cinematic Cut: {episode_title}",
@@ -210,6 +250,40 @@ class CreativeStudioService:
                 ],
             },
         ]
+
+        parsed, _provider = generate_structured_json(
+            system_prompt=(
+                "You are an AI Film Creative Director. Return exactly 3 directing concepts for the story "
+                "(types: epic_cinematic, fast_paced_social, emotional_storytelling). "
+                "Respond ONLY with valid JSON: {\"concepts\":[{\"concept_type\":\"epic_cinematic\",\"title\":\"...\","
+                "\"logline\":\"...\",\"pacing_profile\":\"...\",\"recommended_bgm_genre\":\"...\","
+                "\"emotional_arc\":[{\"time\":\"0:00\",\"emotion\":\"...\",\"intensity\":50}],"
+                "\"shot_decisions\":[\"...\",\"...\"]}]}"
+            ),
+            user_prompt=f"Episode: {episode_title}\nLogline: {logline[:1500]}\nDuration: {target_duration_seconds}s",
+            task="creative_director",
+            temperature=0.65,
+            max_tokens=1600,
+        )
+        ai_items = parsed.get("concepts") if isinstance(parsed, dict) and isinstance(parsed.get("concepts"), list) else []
+        by_type = {str(item.get("concept_type") or ""): item for item in ai_items if isinstance(item, dict)}
+
+        merged: List[Dict[str, Any]] = []
+        for base in defaults:
+            ai = by_type.get(base["concept_type"]) or (ai_items[len(merged)] if len(merged) < len(ai_items) else None)
+            if isinstance(ai, dict) and ai.get("logline"):
+                merged.append({
+                    **base,
+                    "title": str(ai.get("title") or base["title"])[:200],
+                    "logline": str(ai.get("logline") or base["logline"])[:1000],
+                    "pacing_profile": str(ai.get("pacing_profile") or base["pacing_profile"])[:100],
+                    "recommended_bgm_genre": str(ai.get("recommended_bgm_genre") or base["recommended_bgm_genre"])[:100],
+                    "emotional_arc": ai["emotional_arc"] if isinstance(ai.get("emotional_arc"), list) and ai["emotional_arc"] else base["emotional_arc"],
+                    "shot_decisions": [str(s) for s in ai["shot_decisions"]][:6] if isinstance(ai.get("shot_decisions"), list) and ai["shot_decisions"] else base["shot_decisions"],
+                })
+            else:
+                merged.append(base)
+        return merged
 
     @staticmethod
     def get_curated_music_catalog() -> List[Dict[str, Any]]:

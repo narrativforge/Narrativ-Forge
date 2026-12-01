@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { AppShell } from "../../components/app-shell";
-import { apiBase } from "../../lib/api";
+import { api, apiBase } from "../../lib/api";
+import { renderMotionStoryboardToWebm } from "../../lib/motion-canvas";
 import { SpatialNodeCanvas } from "../../components/SpatialNodeCanvas";
 import {
   Film,
@@ -282,6 +283,37 @@ export default function VideoComposerPage() {
       setClips((prev) => [...prev, newClip]);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (/quota|502|zerogpu|timed out|huggingface|unavailable|disabled/i.test(msg)) {
+        try {
+          setGenStatus("⚠️ ZeroGPU busy — switching to Free AI Storyboard Motion...");
+          const w = parseInt(genWidth, 10) || 704;
+          const h = parseInt(genHeight, 10) || 512;
+          const ar: "9:16" | "16:9" | "1:1" = h > w ? "9:16" : w > h ? "16:9" : "1:1";
+          const motionPlan = await api.generateStoryboardMotion({
+            prompt: genPrompt.trim(),
+            aspect_ratio: ar,
+            duration_seconds: Math.max(4.5, parseFloat(genDuration) || 6.0),
+          });
+          const rendered = await renderMotionStoryboardToWebm(motionPlan.frames || [], ar);
+          const motionClip: VideoClipItem = {
+            id: `motion_${Date.now()}`,
+            title: `${genPrompt.slice(0, 48)} (Motion)`,
+            provider: "storyboard_motion",
+            duration_seconds: rendered.durationSeconds,
+            source_url: rendered.videoUrl,
+            transition: "cross_dissolve",
+            subtitle: genPrompt.slice(0, 80),
+          };
+          setClips((prev) => [...prev, motionClip]);
+          setGenStatus(`✅ Generated Free Storyboard Motion clip via ${motionPlan.ai_director} (ZeroGPU fallback)!`);
+          return;
+        } catch (fallbackErr: unknown) {
+          const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+          setGenError(`❌ LTX failed (${msg}) and Storyboard Motion failed (${fbMsg})`);
+          setGenStatus(null);
+          return;
+        }
+      }
       setGenError(`❌ ${msg}`);
       setGenStatus(null);
     } finally {
@@ -1025,7 +1057,7 @@ export default function VideoComposerPage() {
             <div className="ds-card" style={{ padding: "18px", border: "1px solid #1e40af", background: "linear-gradient(135deg, #0a1628 0%, #0f172a 100%)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
                 <div className="eyebrow" style={{ color: "#38bdf8" }}>⚡ GENERATE AI VIDEO</div>
-                <span style={{ fontSize: "10px", color: "#10b981", background: "#052e16", padding: "2px 7px", borderRadius: "10px", fontWeight: 600 }}>FREE · LTX-Video ZeroGPU</span>
+                <span style={{ fontSize: "10px", color: "#10b981", background: "#052e16", padding: "2px 7px", borderRadius: "10px", fontWeight: 600 }}>FREE · LTX + Keyframe Motion Fallback</span>
               </div>
               <div className="composer-ai-grid">
                 <div style={{ minWidth: 0 }}>
@@ -1090,7 +1122,7 @@ export default function VideoComposerPage() {
                 </div>
               )}
               <p style={{ fontSize: "10px", color: "#475569", marginTop: "8px", marginBottom: 0 }}>
-                Powered by Lightricks LTX-Video-Distilled · ZeroGPU A10G · ~5–60s generation time · Video added to timeline automatically
+                Powered by Lightricks LTX-Video ZeroGPU with automatic Free Storyboard Motion (.webm) fallback · Added to timeline automatically
               </p>
             </div>
 

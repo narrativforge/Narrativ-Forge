@@ -8,7 +8,7 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.config import settings
 from app.db import Base, normalize_database_url
-from app.models import core  # noqa: F401
+from app.models import core, brain_soul, creative_studio, phase4  # noqa: F401
 
 config = context.config
 database_url = normalize_database_url(settings.database_url)

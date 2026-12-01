@@ -83,8 +83,13 @@ class Settings(BaseSettings):
     # Workers AI chat uses a separate API token/account ID; never reuse the Whisper shared secret.
     cloudflare_account_id: str = ""
     cloudflare_api_token: str = ""
+    cloudflare_ai_api_token: str = ""
     cloudflare_ai_model: str = "@cf/meta/llama-3.1-8b-instruct"
     cloudflare_ai_free_tier_enabled: bool = False
+    pollinations_api_key: str = ""
+    pollinations_enabled: bool = False
+    pollinations_chat_free_tier_enabled: bool = False
+    pollinations_chat_model: str = "openai"
     cloudflare_whisper_token_ttl_seconds: int = 300
     cloudflare_whisper_daily_neuron_budget: int = 10000
     cloudflare_whisper_warning_threshold: float = 0.80

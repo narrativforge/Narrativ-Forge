@@ -72,7 +72,13 @@ export default function MovieRecapStudio() {
         duration_seconds: duration,
       });
       setScriptData(result);
-      setNotice("Template-based Burmese script draft created. Review every scene before using it.");
+      const aiUsed = (result as RecapScript & { is_ai_generated?: boolean; ai_provider?: string }).is_ai_generated;
+      const prov = (result as RecapScript & { ai_provider?: string }).ai_provider;
+      setNotice(
+        aiUsed
+          ? `Free AI Burmese script generated (${prov}) using your synopsis.`
+          : "Template-based Burmese script draft created. Review every scene before using it.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to create the recap draft");
     } finally {
@@ -106,7 +112,7 @@ export default function MovieRecapStudio() {
         <div className="eyebrow">BURMESE STORY RECAP WORKSPACE</div>
         <h2>Shape the story before you cut the film.</h2>
         <p>ရုပ်ရှင်အမည်နဲ့ ဇာတ်လမ်းအကျဉ်းကို ထည့်ပြီး မြန်မာဇာတ်လမ်းပြော draft တစ်ခု ပြုလုပ်ပါ။ Scene တစ်ခုချင်းစီကို ပြန်စစ်ပြီးမှ နောက်ထပ် production workflow ဆီ ဆက်သွားပါ။</p>
-        <div className="recap-capability-note"><span aria-hidden="true">i</span><span>လက်ရှိအဆင့်မှာ template-based script draft နဲ့ edit-plan simulation ကိုသာ ပံ့ပိုးထားပါတယ်။ Live AI inference, FFmpeg render, Whisper transcription, MP4 download နဲ့ Drive export မလုပ်ဆောင်သေးပါ။</span></div>
+        <div className="recap-capability-note"><span aria-hidden="true">i</span><span>Free-tier AI (Groq / Cloudflare AI / Pollinations / OpenRouter) ဖြင့် synopsis ကိုအခြေခံပြီး မြန်မာဇာတ်လမ်းပြော script ထုတ်ပေးပါတယ်။ Edit plan သည် timing plan preview ဖြစ်ပြီး MP4/FFmpeg render ကို Video Generator / Composer မှာ ပြုလုပ်နိုင်ပါတယ်။</span></div>
       </section>
 
       {error && <div className="error recap-error" role="alert"><span>{error}</span><button type="button" className="text-button" onClick={() => setError("")}>Dismiss</button></div>}
@@ -118,7 +124,7 @@ export default function MovieRecapStudio() {
             <div className="recap-step-heading"><span>01</span><div><div className="eyebrow">STORY INPUT</div><h3>Movie & synopsis</h3></div></div>
             <div className="recap-form-grid">
               <label className="recap-field recap-field-full"><span>Movie title / ရုပ်ရှင်အမည်</span><input value={movieTitle} onChange={(event) => setMovieTitle(event.target.value)} maxLength={200} placeholder="ဥပမာ — Parasite (2019)" required /></label>
-              <label className="recap-field recap-field-full"><span>Synopsis / source notes (reference only)</span><textarea value={synopsis} onChange={(event) => setSynopsis(event.target.value)} rows={5} maxLength={5000} placeholder="သင့်ကိုယ်ပိုင် reference notes ကို ဒီမှာ ထည့်နိုင်ပါတယ်…" /><small className="settings-note">လက်ရှိ template engine က movie title နဲ့ tone ကိုသာ အသုံးပြုပါတယ်။ Synopsis ကို အလိုအလျောက် အဓိပ္ပာယ်ဖော်ခြင်း မလုပ်သေးပါ။</small></label>
+              <label className="recap-field recap-field-full"><span>Synopsis / source notes (reference only)</span><textarea value={synopsis} onChange={(event) => setSynopsis(event.target.value)} rows={5} maxLength={5000} placeholder="သင့်ကိုယ်ပိုင် reference notes ကို ဒီမှာ ထည့်နိုင်ပါတယ်…" /><small className="settings-note">Free-tier AI engine သည် သင်ထည့်သွင်းသော Movie Title နှင့် Synopsis အပေါ်မူတည်၍ မြန်မာဇာတ်လမ်းပြော script ကို အလိုအလျောက် ဖန်တီးပေးပါသည်။</small></label>
             </div>
             <div className="recap-field-label">Storytelling tone</div>
             <div className="recap-template-grid">

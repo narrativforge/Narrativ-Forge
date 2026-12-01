@@ -8,6 +8,8 @@ import logging
 import uuid
 from typing import Any, Dict, List
 
+from .ai_adapter import generate_structured_json
+
 logger = logging.getLogger("narrativ.recap_engine")
 
 RECAP_TEMPLATES = [
@@ -60,72 +62,108 @@ def generate_burmese_recap_script(
     Generate scene-by-scene Burmese movie recap narration script with timestamps.
     """
     logger.info("Generating Burmese movie recap script for: %s (Template: %s)", title, template_id)
-    
-    # Calculate scenes: average 5-7 seconds per scene
-    num_scenes = max(6, duration_seconds // 7)
-    
-    # Selected template
+
+    num_scenes = max(5, min(10, duration_seconds // 12))
     tpl = next((t for t in RECAP_TEMPLATES if t["id"] == template_id), RECAP_TEMPLATES[0])
-    
-    scenes = []
+
+    # Attempt real free-tier AI Burmese recap script generation using title + synopsis
+    ai_provider: str | None = None
+    ai_scenes_raw: list[dict[str, Any]] = []
+    parsed, provider = generate_structured_json(
+        system_prompt=(
+            "You are a popular Burmese movie recap narrator (YouTube/TikTok storyteller). "
+            "Write a gripping, natural Burmese movie recap script tailored to the movie title and synopsis provided. "
+            f"Create {num_scenes} chronological scenes matching tone '{tpl['tone']}'. "
+            "Respond ONLY with valid JSON: "
+            "{\"scenes\":[{\"scene_number\":1,\"visual_description\":\"...\",\"burmese_narration\":\"...\",\"pacing\":\"fast|medium|normal\",\"action_required\":\"...\"}]}"
+        ),
+        user_prompt=(
+            f"Movie Title: {title}\n"
+            f"Tone Style: {tpl['name']} ({tpl['hook_style']})\n"
+            f"Duration Target: {duration_seconds}s\n"
+            f"Plot Synopsis / Notes: {synopsis[:2000] if synopsis else 'Summarize key plot beats for ' + title}"
+        ),
+        task="movie_recap",
+        temperature=0.65,
+        max_tokens=2000,
+    )
+    if isinstance(parsed, dict) and isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) >= 3:
+        ai_scenes_raw = [s for s in parsed["scenes"] if isinstance(s, dict) and s.get("burmese_narration")]
+        if ai_scenes_raw:
+            ai_provider = provider
+
+    scenes: List[Dict[str, Any]] = []
     current_time = 0.0
-    
-    # 1. Hook Scene
-    hook_duration = 6.0
-    scenes.append({
-        "scene_number": 1,
-        "start_time": f"{current_time:.1f}s",
-        "end_time": f"{current_time + hook_duration:.1f}s",
-        "visual_description": f"Close-up high-tension establishing shot of the protagonist from {title}.",
-        "burmese_narration": f"ဒီဇာတ်လမ်းထဲမှာတော့... {title} ရဲ့ အစပိုင်းမှာ ဘယ်သူမှ မထင်မှတ်ထားတဲ့ အဖြစ်ဆိုးကြီးတစ်ခု စတင်ခဲ့ပါတယ်။",
-        "pacing": "fast",
-        "action_required": "Punch-in zoom with flash transition"
-    })
-    current_time += hook_duration
-    
-    # 2. Main Narrative Scenes
-    step_duration = (duration_seconds - hook_duration - 8.0) / (num_scenes - 2)
-    
-    story_beats = [
-        ("အဓိကဇာတ်ကောင်ရဲ့ နေ့စဉ်ဘဝနှင့် လျှို့ဝှက်ချက် စတင်ပေါ်ပေါက်လာပုံ", "Slow pan to reveal key clue"),
-        ("မမျှော်လင့်ထားတဲ့ အန္တရာယ်ကြီးနှင့် ရင်ဆိုင်ရချိန်", "Fast cuts showing panic and confrontation"),
-        ("ဇာတ်လမ်းရဲ့ အကြီးမားဆုံး အလှည့်အပြောင်း (Plot Twist)", "Dramatic slow-motion zoom"),
-        ("ရန်သူနှင့် မျက်နှာချင်းဆိုင် ရင်ဆိုင်ဖြေရှင်းရမည့် အခြေအနေ", "Split-screen action dynamic edit"),
-        ("ဇာတ်သိမ်းခန်းဆီသို့ အရှိန်အဟုန်ပြင်းစွာ ဦးတည်သွားပုံ", "Rapid montage of escalating tension"),
-    ]
-    
-    for idx, (beat_desc, edit_action) in enumerate(story_beats, start=2):
+    if ai_scenes_raw:
+        count = len(ai_scenes_raw)
+        step = round(duration_seconds / count, 1)
+        for idx, item in enumerate(ai_scenes_raw, start=1):
+            end_t = duration_seconds if idx == count else round(current_time + step, 1)
+            scenes.append({
+                "scene_number": idx,
+                "start_time": f"{current_time:.1f}s",
+                "end_time": f"{end_t:.1f}s",
+                "visual_description": str(item.get("visual_description") or f"Scene {idx} from {title}"),
+                "burmese_narration": str(item["burmese_narration"]).strip(),
+                "pacing": str(item.get("pacing") or ("fast" if idx == 1 else "medium")),
+                "action_required": str(item.get("action_required") or "Dynamic cut"),
+            })
+            current_time = end_t
+    else:
+        hook_duration = 6.0
         scenes.append({
-            "scene_number": idx,
+            "scene_number": 1,
             "start_time": f"{current_time:.1f}s",
-            "end_time": f"{current_time + step_duration:.1f}s",
-            "visual_description": f"Scene showing: {beat_desc}",
-            "burmese_narration": f"အခြေအနေတွေ ပိုမိုဆိုးရွားလာချိန်မှာ ဇာတ်ကောင်ဟာ နောက်ဆုတ်လို့ မရတော့တဲ့ လမ်းဆုံလမ်းခွကို ရောက်ရှိသွားခဲ့ပါတယ်။ {beat_desc}ကို ပရိသတ်တွေ အံ့သြဖွယ် တွေ့မြင်ရမှာပါ။",
-            "pacing": "medium",
-            "action_required": edit_action
+            "end_time": f"{current_time + hook_duration:.1f}s",
+            "visual_description": f"Close-up high-tension establishing shot of the protagonist from {title}.",
+            "burmese_narration": f"ဒီဇာတ်လမ်းထဲမှာတော့... {title} ရဲ့ အစပိုင်းမှာ ဘယ်သူမှ မထင်မှတ်ထားတဲ့ အဖြစ်ဆိုးကြီးတစ်ခု စတင်ခဲ့ပါတယ်။",
+            "pacing": "fast",
+            "action_required": "Punch-in zoom with flash transition"
         })
-        current_time += step_duration
-        if len(scenes) >= num_scenes - 1:
-            break
-            
-    # 3. Climax & Outro Call to Action
-    outro_duration = duration_seconds - current_time
-    scenes.append({
-        "scene_number": len(scenes) + 1,
-        "start_time": f"{current_time:.1f}s",
-        "end_time": f"{duration_seconds:.1f}s",
-        "visual_description": "Final cliffhanger / climax shot with fading cinematic vignette.",
-        "burmese_narration": f"နောက်ဆုံးမှာ သူ ဘာဆက်ဖြစ်မလဲဆိုတာ သိချင်ရင်တော့ Follow လေး လုပ်ထားပြီး Part 2 ကို စောင့်မျှော်ကြည့်ရှုပေးပါခင်ဗျာ!",
-        "pacing": "normal",
-        "action_required": "Fade to black with follow & like animated buttons"
-    })
-    
+        current_time += hook_duration
+
+        num_fallback = max(6, duration_seconds // 7)
+        step_duration = (duration_seconds - hook_duration - 8.0) / max(1, (num_fallback - 2))
+        story_beats = [
+            ("အဓိကဇာတ်ကောင်ရဲ့ နေ့စဉ်ဘဝနှင့် လျှို့ဝှက်ချက် စတင်ပေါ်ပေါက်လာပုံ", "Slow pan to reveal key clue"),
+            ("မမျှော်လင့်ထားတဲ့ အန္တရာယ်ကြီးနှင့် ရင်ဆိုင်ရချိန်", "Fast cuts showing panic and confrontation"),
+            ("ဇာတ်လမ်းရဲ့ အကြီးမားဆုံး အလှည့်အပြောင်း (Plot Twist)", "Dramatic slow-motion zoom"),
+            ("ရန်သူနှင့် မျက်နှာချင်းဆိုင် ရင်ဆိုင်ဖြေရှင်းရမည့် အခြေအနေ", "Split-screen action dynamic edit"),
+            ("ဇာတ်သိမ်းခန်းဆီသို့ အရှိန်အဟုန်ပြင်းစွာ ဦးတည်သွားပုံ", "Rapid montage of escalating tension"),
+        ]
+
+        for idx, (beat_desc, edit_action) in enumerate(story_beats, start=2):
+            scenes.append({
+                "scene_number": idx,
+                "start_time": f"{current_time:.1f}s",
+                "end_time": f"{current_time + step_duration:.1f}s",
+                "visual_description": f"Scene showing: {beat_desc}",
+                "burmese_narration": f"အခြေအနေတွေ ပိုမိုဆိုးရွားလာချိန်မှာ ဇာတ်ကောင်ဟာ နောက်ဆုတ်လို့ မရတော့တဲ့ လမ်းဆုံလမ်းခွကို ရောက်ရှိသွားခဲ့ပါတယ်။ {beat_desc}ကို ပရိသတ်တွေ အံ့သြဖွယ် တွေ့မြင်ရမှာပါ။",
+                "pacing": "medium",
+                "action_required": edit_action
+            })
+            current_time += step_duration
+            if len(scenes) >= num_fallback - 1:
+                break
+
+        scenes.append({
+            "scene_number": len(scenes) + 1,
+            "start_time": f"{current_time:.1f}s",
+            "end_time": f"{duration_seconds:.1f}s",
+            "visual_description": "Final cliffhanger / climax shot with fading cinematic vignette.",
+            "burmese_narration": "နောက်ဆုံးမှာ သူ ဘာဆက်ဖြစ်မလဲဆိုတာ သိချင်ရင်တော့ Follow လေး လုပ်ထားပြီး Part 2 ကို စောင့်မျှော်ကြည့်ရှုပေးပါခင်ဗျာ!",
+            "pacing": "normal",
+            "action_required": "Fade to black with follow & like animated buttons"
+        })
+
     full_burmese_script = " ".join(s["burmese_narration"] for s in scenes)
-    
+
     return {
         "job_id": f"recap_{uuid.uuid4().hex[:12]}",
         "title": title,
         "template": tpl,
+        "ai_provider": ai_provider or "template-fallback",
+        "is_ai_generated": bool(ai_provider),
         "target_duration_seconds": duration_seconds,
         "total_scenes": len(scenes),
         "full_script_burmese": full_burmese_script,

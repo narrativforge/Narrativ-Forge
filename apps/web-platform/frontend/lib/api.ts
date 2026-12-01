@@ -134,7 +134,27 @@ export type ProcessingJob = { id: string; episode_id: string; job_type: string; 
 
 export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
-  aiUsage: () => request<{ project: string; timestamp: string; date: string; total_calls_today: number; active_chains: { chat_priority: string[]; rag_priority: string[] }; providers: Record<string, { configured: boolean; status: string; calls_today: number; total_calls: number; errors_today: number; last_used: string | null }> }>("/ai/usage"),
+  aiUsage: () => request<{
+    project: string;
+    timestamp: string;
+    date: string;
+    total_calls_today: number;
+    total_errors_today?: number;
+    exhausted_providers?: string[];
+    active_chains: Record<string, string[]>;
+    providers: Record<string, {
+      configured: boolean;
+      has_key?: boolean;
+      env_var?: string;
+      model?: string;
+      purpose?: string;
+      status: string;
+      calls_today: number;
+      total_calls: number;
+      errors_today: number;
+      last_used: string | null;
+    }>;
+  }>("/ai/usage"),
   brainSoulStatus: () => request<{ tables_ready: boolean; active_context_entries: number; total_syntheses: number; latest_synthesis_at: string | null }>("/brain/soul/status"),
   brainSoulSynthesize: (payload: { topic?: string; force?: boolean } = {}) => request<{ status: string; reason?: string }>("/brain/soul/synthesize", { method: "POST", body: JSON.stringify({ topic: "story", force: false, ...payload }) }),
   loginWithSupabase: (access_token: string) => request<{ authenticated: boolean; user: { id: string; email: string; role: string; organization_id: string } }>("/auth/supabase-login", { method: "POST", body: JSON.stringify({ access_token }) }),
@@ -175,6 +195,8 @@ export const api = {
   importPersonaPacks: (packs: ManualPersonaPack[]) => request<{ imported: number; skipped: number }>("/characters/import-avatar-batch", { method: "POST", body: JSON.stringify({ packs }) }),
   createIdea: (data: { title: string; concept?: string; category?: string; hook?: string; content_warning?: string }) => request<Idea>("/ideas", { method: "POST", body: JSON.stringify(data) }),
   updateIdea: (id: string, data: Partial<Idea>) => request<Idea>(`/ideas/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteIdea: (id: string) => request<void>(`/ideas/${id}`, { method: "DELETE" }),
+  brainstormIdeas: (data: { topic: string; category?: string }) => request<{ ideas: Array<{ title: string; concept: string; category: string; hook: string }>; provider: string }>("/ideas/brainstorm", { method: "POST", body: JSON.stringify(data) }),
   listSeries: () => request<Series[]>("/series"),
   createSeries: (data: { title: string; description?: string }) => request<Series>("/series", { method: "POST", body: JSON.stringify(data) }),
   getSeries: (id: string) => request<Series>(`/series/${id}`),
@@ -431,6 +453,24 @@ export const api = {
     height: number;
     provider: string;
   }>("/video-gen/ltx/generate", { method: "POST", body: JSON.stringify(data) }),
+  generateStoryboardMotion: (data: {
+    prompt: string;
+    aspect_ratio?: "9:16" | "16:9" | "1:1";
+    duration_seconds?: number;
+  }) => request<{
+    provider: string;
+    ai_director: string;
+    aspect_ratio: string;
+    duration_seconds: number;
+    frames: Array<{
+      scene_number: number;
+      caption: string;
+      visual_prompt: string;
+      motion_effect: string;
+      duration_seconds: number;
+      image_url: string;
+    }>;
+  }>("/video-gen/storyboard-motion", { method: "POST", body: JSON.stringify(data) }),
   generateKlingVideo: (data: {
     prompt: string;
     negative_prompt?: string;

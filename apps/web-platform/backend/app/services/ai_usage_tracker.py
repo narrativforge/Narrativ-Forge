@@ -91,32 +91,95 @@ def _dispatch_quota_alert(project: str, provider: str, reason: str):
 
 
 def get_ai_usage_summary(project_name: str = "Narrativ-Forge") -> Dict[str, Any]:
+    from ..core.config import settings
+
     with _LOCK:
         _check_and_reset_day()
-        
-        # Check environment keys to determine configured state
-        providers_config = {
-            "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
-            "groq": bool(os.getenv("GROQ_API_KEY", "").strip()),
-            "openrouter": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
-            "voyage": bool(os.getenv("VOYAGE_API_KEY", "").strip()),
-            "cohere": bool(os.getenv("COHERE_API_KEY", "").strip()),
-            "mistral": bool(os.getenv("MISTRAL_API_KEY", "").strip()),
-            "cloudflare": bool(os.getenv("CLOUDFLARE_API_TOKEN", "").strip() or os.getenv("CLOUDFLARE_API_KEY", "").strip()),
-            "nvidia": bool(os.getenv("NVIDIA_API_KEY", "").strip()),
+
+        provider_specs = {
+            "groq": {
+                "configured": bool(settings.groq_api_key and settings.groq_free_tier_enabled),
+                "has_key": bool(settings.groq_api_key),
+                "env_var": "GROQ_API_KEY",
+                "model": settings.groq_model,
+                "purpose": "Primary ultra-fast Burmese script & JSON generator (Free Tier)",
+            },
+            "cloudflare": {
+                "configured": bool(
+                    settings.cloudflare_account_id
+                    and (settings.cloudflare_ai_api_token or settings.cloudflare_api_token)
+                    and settings.cloudflare_ai_free_tier_enabled
+                ),
+                "has_key": bool(settings.cloudflare_account_id and (settings.cloudflare_ai_api_token or settings.cloudflare_api_token)),
+                "env_var": "CLOUDFLARE_AI_API_TOKEN",
+                "model": settings.cloudflare_ai_model,
+                "purpose": "Workers AI fallback & Whisper speech transcription (10k neurons/day free)",
+            },
+            "pollinations": {
+                "configured": bool(
+                    settings.pollinations_api_key
+                    and settings.pollinations_enabled
+                    and settings.pollinations_chat_free_tier_enabled
+                ),
+                "has_key": bool(settings.pollinations_api_key),
+                "env_var": "POLLINATIONS_API_KEY",
+                "model": f"{settings.pollinations_chat_model} + FLUX",
+                "purpose": "Free Burmese narrative chat & FLUX storyboard/manga panels",
+            },
+            "openrouter": {
+                "configured": bool(settings.openrouter_api_key),
+                "has_key": bool(settings.openrouter_api_key),
+                "env_var": "OPENROUTER_API_KEY",
+                "model": settings.openrouter_models,
+                "purpose": "Free-only (:free allowlist) LLM failover chain",
+            },
+            "cohere": {
+                "configured": bool(settings.cohere_api_key and settings.cohere_free_tier_enabled),
+                "has_key": bool(settings.cohere_api_key),
+                "env_var": "COHERE_API_KEY",
+                "model": settings.cohere_model,
+                "purpose": "Cohere free trial language model fallback",
+            },
+            "gemini": {
+                "configured": bool(settings.gemini_api_key and settings.gemini_free_tier_enabled),
+                "has_key": bool(settings.gemini_api_key),
+                "env_var": "GEMINI_API_KEY",
+                "model": settings.gemini_model,
+                "purpose": "Google Gemini (requires free-tier project quota)",
+            },
+            "mistral": {
+                "configured": bool(settings.mistral_api_key and settings.mistral_free_tier_enabled),
+                "has_key": bool(settings.mistral_api_key),
+                "env_var": "MISTRAL_API_KEY",
+                "model": settings.mistral_model,
+                "purpose": "Mistral optional opt-in provider",
+            },
+            "voyage": {
+                "configured": bool(os.getenv("VOYAGE_API_KEY", "").strip()),
+                "has_key": bool(os.getenv("VOYAGE_API_KEY", "").strip()),
+                "env_var": "VOYAGE_API_KEY",
+                "model": "voyage-3-lite",
+                "purpose": "Semantic RAG embeddings",
+            },
         }
 
         provider_stats = {}
-        for prov, configured in providers_config.items():
-            if not configured:
+        for prov, spec in provider_specs.items():
+            if not spec["has_key"]:
                 status = "unconfigured"
+            elif not spec["configured"]:
+                status = "disabled (opt-in off)"
             elif prov in _EXHAUSTED_PROVIDERS:
                 status = "exhausted (quota/429)"
             else:
                 status = "active"
 
             provider_stats[prov] = {
-                "configured": configured,
+                "configured": spec["configured"],
+                "has_key": spec["has_key"],
+                "env_var": spec["env_var"],
+                "model": spec["model"],
+                "purpose": spec["purpose"],
                 "status": status,
                 "calls_today": _CALLS_TODAY.get(prov, 0),
                 "total_calls": _TOTAL_CALLS.get(prov, 0),
@@ -129,8 +192,12 @@ def get_ai_usage_summary(project_name: str = "Narrativ-Forge") -> Dict[str, Any]
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "date": _TODAY_DATE,
             "total_calls_today": sum(_CALLS_TODAY.values()),
+            "total_errors_today": sum(_ERRORS_TODAY.values()),
+            "exhausted_providers": sorted(_EXHAUSTED_PROVIDERS),
             "active_chains": {
-                "chat_priority": ["gemini", "groq", "openrouter", "mistral", "cohere", "cloudflare", "nvidia"],
+                "chat_priority": ["groq", "cloudflare", "pollinations", "openrouter", "cohere", "gemini", "mistral"],
+                "image_priority": ["pollinations-flux"],
+                "voice_priority": ["edge-tts"],
                 "rag_priority": ["voyage", "cohere"],
             },
             "providers": provider_stats,

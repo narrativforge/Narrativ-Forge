@@ -13,6 +13,30 @@ os.environ['STORAGE_REPLICA_PROVIDER'] = ''
 os.environ['SUPABASE_OWNER_ORGANIZATION_SLUG'] = 'legacy-workspace'
 os.environ['B2_APPLICATION_KEY_ID'] = ''
 os.environ['B2_APPLICATION_KEY'] = ''
+for _ai_key in (
+    'OPENROUTER_API_KEY',
+    'GROQ_API_KEY',
+    'CLOUDFLARE_ACCOUNT_ID',
+    'CLOUDFLARE_API_TOKEN',
+    'CLOUDFLARE_AI_API_TOKEN',
+    'GEMINI_API_KEY',
+    'MISTRAL_API_KEY',
+    'COHERE_API_KEY',
+    'NVIDIA_API_KEY',
+    'POLLINATIONS_API_KEY',
+):
+    os.environ[_ai_key] = ''
+for _ai_flag in (
+    'GROQ_FREE_TIER_ENABLED',
+    'CLOUDFLARE_AI_FREE_TIER_ENABLED',
+    'GEMINI_FREE_TIER_ENABLED',
+    'MISTRAL_FREE_TIER_ENABLED',
+    'COHERE_FREE_TIER_ENABLED',
+    'NVIDIA_FREE_TIER_ENABLED',
+    'POLLINATIONS_CHAT_FREE_TIER_ENABLED',
+    'POLLINATIONS_ENABLED',
+):
+    os.environ[_ai_flag] = 'false'
 
 import pytest
 from sqlalchemy import create_engine

@@ -100,23 +100,27 @@ const SAMPLE_CONCEPTS: ConceptItem[] = [
 ];
 
 export default function CreativeDirectorPage() {
-  const [concepts, setConcepts] = useState<ConceptItem[]>(SAMPLE_CONCEPTS);
-  const [selectedConcept, setSelectedConcept] = useState<ConceptItem>(SAMPLE_CONCEPTS[0]);
+  const [concepts, setConcepts] = useState<ConceptItem[]>([]);
+  const [selectedConcept, setSelectedConcept] = useState<ConceptItem | null>(null);
   const [episodeTitle, setEpisodeTitle] = useState("");
   const [logline, setLogline] = useState("");
   const [targetDuration, setTargetDuration] = useState("180");
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function load() {
       try {
+        setError("");
         const data = await api.listConcepts();
-        if (data && data.length > 0) {
+        if (Array.isArray(data)) {
           setConcepts(data);
-          setSelectedConcept(data[0]);
+          setSelectedConcept(data[0] || null);
         }
-      } catch {
-        // Fallback smooth preview
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load Creative Director concepts");
+        setConcepts(SAMPLE_CONCEPTS);
+        setSelectedConcept(SAMPLE_CONCEPTS[0]);
       }
     }
     load();
@@ -126,6 +130,7 @@ export default function CreativeDirectorPage() {
     e.preventDefault();
     if (!episodeTitle || !logline) return;
     setGenerating(true);
+    setError("");
     try {
       const res = await api.generateConcepts({
         episode_title: episodeTitle,
@@ -138,8 +143,8 @@ export default function CreativeDirectorPage() {
         setEpisodeTitle("");
         setLogline("");
       }
-    } catch {
-      // Local fallback
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to generate creative concepts");
     } finally {
       setGenerating(false);
     }
@@ -166,7 +171,7 @@ export default function CreativeDirectorPage() {
             <Clapperboard size={14} /> MODULE 03 · AI CREATIVE DIRECTOR
           </div>
           <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#f8fafc", margin: "0 0 6px 0" }}>
-            Intelligent Storytelling & Multi-Concept Editing Synthesis
+            Intelligent Storytelling &amp; Multi-Concept Editing Synthesis
           </h2>
           <p style={{ fontSize: "14px", color: "#94a3b8", margin: 0, maxWidth: "750px", lineHeight: "1.5" }}>
             AI Director သည် ဗီဒီယိုကို ရိုးရိုးဖြတ်ဆက်ရုံသာမက ဘယ်လိုတည်းဖြတ်လျှင် ပိုကောင်းမည်ကို ဒါရိုက်တာတစ်ဦးကဲ့သို့ ဆုံးဖြတ်ပေးပါသည်။
@@ -174,6 +179,12 @@ export default function CreativeDirectorPage() {
             Concept (၃) မျိုး (Epic, 9:16 Social, Emotional) အနက်မှ စိတ်ကြိုက် ရွေးချယ်နိုင်ပါသည်။
           </p>
         </div>
+
+        {error && (
+          <div role="alert" style={{ padding: "12px 16px", borderRadius: "10px", border: "1px solid rgba(244,63,94,0.4)", background: "rgba(244,63,94,0.12)", color: "#fda4af", fontSize: "13px" }}>
+            {error}
+          </div>
+        )}
 
         {/* Form Drawer */}
         <div style={{

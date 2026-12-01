@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from .ai_adapter import generate_structured_json
 from .storyboard_generator import StoryboardGeneratorService
 
 
@@ -169,6 +170,26 @@ class MangaEngine:
         """Generate panel breakdown, visual prompts, and speech bubble layouts for a story scene."""
         characters = character_names or ["Protagonist", "Rival"]
         panels: List[MangaPanel] = []
+        panel_target = 3 if layout_type == LayoutType.CINEMATIC_SPLASH else 4
+
+        ai_panels: list[dict[str, Any]] = []
+        parsed_ai, ai_provider = generate_structured_json(
+            system_prompt=(
+                f"You are an anime manga storyboard writer. Break this story into exactly {panel_target} manga panels. "
+                "Respond ONLY with valid JSON: "
+                "{\"panels\":[{\"title\":\"...\",\"visual_prompt\":\"concise English anime artwork scene description\","
+                "\"dialogue\":\"short dramatic dialogue\",\"speaker\":\"character name\"}]}"
+            ),
+            user_prompt=(
+                f"Title: {title}\nSynopsis: {story_synopsis[:1200]}\n"
+                f"Layout: {layout_type.value}\nCharacters: {', '.join(characters)}"
+            ),
+            task="manga_storyboard",
+            temperature=0.65,
+            max_tokens=1000,
+        )
+        if isinstance(parsed_ai, dict) and isinstance(parsed_ai.get("panels"), list):
+            ai_panels = [p for p in parsed_ai["panels"] if isinstance(p, dict)]
 
         def _get_char_lora_prefix(speaker: Optional[str] = None) -> str:
             if not character_lora_tags:
@@ -188,17 +209,17 @@ class MangaEngine:
                 ("4. Ketsu (結 - Punchline)", "Final resolution, punchline reaction or dramatic cliffhanger", 3),
             ]
             for idx, (stage_name, stage_desc, step) in enumerate(stages):
-                speaker_name = characters[idx % len(characters)]
+                ai_p = ai_panels[idx] if idx < len(ai_panels) else {}
+                speaker_name = str(ai_p.get("speaker") or characters[idx % len(characters)]).strip()
                 lora_prefix = _get_char_lora_prefix(speaker_name)
-                prompt = (
-                    f"{lora_prefix}{stage_desc}, {story_synopsis}, {anime_style_prompt}, panel {idx + 1}"
-                )
-                bubble_text = f"Dialog for step {idx + 1}: {stage_name}"
+                scene_visual = str(ai_p.get("visual_prompt") or f"{stage_desc}, {story_synopsis}").strip()
+                prompt = f"{lora_prefix}{scene_visual}, {anime_style_prompt}, panel {idx + 1}"
+                bubble_text = str(ai_p.get("dialogue") or f"Dialog for step {idx + 1}: {stage_name}").strip()
                 bubbles = [
                     SpeechBubble(
                         id=f"bubble_{idx}_1",
                         text=bubble_text,
-                        speaker=characters[idx % len(characters)],
+                        speaker=speaker_name,
                         bubble_type=BubbleType.SHOUT if step == 2 else BubbleType.SPEECH,
                         x_percent=25.0 if idx % 2 == 0 else 55.0,
                         y_percent=20.0,
@@ -209,7 +230,7 @@ class MangaEngine:
                 panels.append(
                     MangaPanel(
                         panel_index=idx + 1,
-                        title=stage_name,
+                        title=str(ai_p.get("title") or stage_name).strip(),
                         visual_prompt=prompt,
                         aspect_ratio="4:3",
                         width_ratio=1.0,
@@ -227,13 +248,16 @@ class MangaEngine:
                 )
 
         elif layout_type == LayoutType.CINEMATIC_SPLASH:
-            # 3 Panels: 1 Huge Hero Panel + 2 Action Insets
-            p1_lora = _get_char_lora_prefix(characters[0] if characters else None)
-            p1_prompt = f"{p1_lora}Grand heroic battle scene, {story_synopsis}, {anime_style_prompt}, masterpiece widescreen"
+            ai0 = ai_panels[0] if len(ai_panels) > 0 else {}
+            ai1 = ai_panels[1] if len(ai_panels) > 1 else {}
+            ai2 = ai_panels[2] if len(ai_panels) > 2 else {}
+            p1_speaker = str(ai0.get("speaker") or characters[0]).strip()
+            p1_lora = _get_char_lora_prefix(p1_speaker)
+            p1_prompt = f"{p1_lora}{ai0.get('visual_prompt') or f'Grand heroic battle scene, {story_synopsis}'}, {anime_style_prompt}, masterpiece widescreen"
             panels.append(
                 MangaPanel(
                     panel_index=1,
-                    title="Main Hero Splash",
+                    title=str(ai0.get("title") or "Main Hero Splash").strip(),
                     visual_prompt=p1_prompt,
                     aspect_ratio="16:9",
                     width_ratio=1.0,
@@ -242,26 +266,26 @@ class MangaEngine:
                     bubbles=[
                         SpeechBubble(
                             id="splash_bubble_1",
-                            text="This ends now!",
-                            speaker=characters[0],
+                            text=str(ai0.get("dialogue") or "This ends now!").strip(),
+                            speaker=p1_speaker,
                             bubble_type=BubbleType.SHOUT,
                             x_percent=60.0,
                             y_percent=25.0,
                             tail_direction="bottom-right",
                         )
                     ],
-                    sfx=MANGA_SFX_CATALOG[2],  # BAAAN
+                    sfx=MANGA_SFX_CATALOG[2],
                     effect=VisualEffectType.RADIAL_EXPLOSION,
                     camera_cue={"action": "camera_shake_and_zoom", "duration_seconds": 4.0, "zoom_scale": 1.3},
                 )
             )
-            p2_speaker = characters[-1] if characters else None
+            p2_speaker = str(ai1.get("speaker") or (characters[-1] if characters else "Rival")).strip()
             p2_lora = _get_char_lora_prefix(p2_speaker)
-            p2_prompt = f"{p2_lora}Intense eye close up, {story_synopsis}, {anime_style_prompt}"
+            p2_prompt = f"{p2_lora}{ai1.get('visual_prompt') or f'Intense eye close up, {story_synopsis}'}, {anime_style_prompt}"
             panels.append(
                 MangaPanel(
                     panel_index=2,
-                    title="Close-Up Reaction",
+                    title=str(ai1.get("title") or "Close-Up Reaction").strip(),
                     visual_prompt=p2_prompt,
                     aspect_ratio="1:1",
                     width_ratio=0.5,
@@ -270,38 +294,46 @@ class MangaEngine:
                     bubbles=[
                         SpeechBubble(
                             id="splash_bubble_2",
-                            text="Impossible... such raw power!",
-                            speaker=characters[-1],
+                            text=str(ai1.get("dialogue") or "Impossible... such raw power!").strip(),
+                            speaker=p2_speaker,
                             bubble_type=BubbleType.THOUGHT,
                             x_percent=30.0,
                             y_percent=30.0,
                         )
                     ],
-                    sfx=MANGA_SFX_CATALOG[4],  # GAAN
+                    sfx=MANGA_SFX_CATALOG[4],
                     effect=VisualEffectType.DARK_AURA,
                     camera_cue={"action": "slow_pan_left", "duration_seconds": 2.5, "zoom_scale": 1.1},
                 )
             )
             p3_lora = _get_char_lora_prefix()
-            p3_prompt = f"{p3_lora}Energy clash spark lines, high contrast manga ink, {anime_style_prompt}"
+            p3_prompt = f"{p3_lora}{ai2.get('visual_prompt') or 'Energy clash spark lines, high contrast manga ink'}, {anime_style_prompt}"
             panels.append(
                 MangaPanel(
                     panel_index=3,
-                    title="Weapon Impact Clash",
+                    title=str(ai2.get("title") or "Weapon Impact Clash").strip(),
                     visual_prompt=p3_prompt,
                     aspect_ratio="1:1",
                     width_ratio=0.5,
                     height_ratio=0.35,
                     image_url=cls._build_panel_image_url(p3_prompt, aspect_ratio="1:1"),
-                    bubbles=[],
-                    sfx=MANGA_SFX_CATALOG[0],  # DODODO
+                    bubbles=[
+                        SpeechBubble(
+                            id="splash_bubble_3",
+                            text=str(ai2.get("dialogue")).strip(),
+                            speaker=str(ai2.get("speaker") or p1_speaker).strip(),
+                            bubble_type=BubbleType.SHOUT,
+                            x_percent=45.0,
+                            y_percent=25.0,
+                        )
+                    ] if ai2.get("dialogue") else [],
+                    sfx=MANGA_SFX_CATALOG[0],
                     effect=VisualEffectType.SPEED_LINES,
                     camera_cue={"action": "quick_zoom", "duration_seconds": 2.0, "zoom_scale": 1.2},
                 )
             )
 
         else:
-            # Default: Webtoon Vertical (4 dynamic panels)
             panel_titles = [
                 "Establishing Scene - The Horizon",
                 "Encounter - Two Destinies Collide",
@@ -309,14 +341,17 @@ class MangaEngine:
                 "Aftermath & Turning Point",
             ]
             for i, ptitle in enumerate(panel_titles):
+                ai_p = ai_panels[i] if i < len(ai_panels) else {}
                 is_climax = i == 2
-                speaker_name = characters[i % len(characters)]
+                speaker_name = str(ai_p.get("speaker") or characters[i % len(characters)]).strip()
                 lora_prefix = _get_char_lora_prefix(speaker_name)
-                wb_prompt = f"{lora_prefix}{ptitle}, {story_synopsis}, {anime_style_prompt}, vertical webtoon composition"
+                resolved_title = str(ai_p.get("title") or ptitle).strip()
+                scene_visual = str(ai_p.get("visual_prompt") or f"{resolved_title}, {story_synopsis}").strip()
+                wb_prompt = f"{lora_prefix}{scene_visual}, {anime_style_prompt}, vertical webtoon composition"
                 panels.append(
                     MangaPanel(
                         panel_index=i + 1,
-                        title=ptitle,
+                        title=resolved_title,
                         visual_prompt=wb_prompt,
                         aspect_ratio="9:16",
                         width_ratio=1.0,
@@ -325,8 +360,8 @@ class MangaEngine:
                         bubbles=[
                             SpeechBubble(
                                 id=f"webtoon_bubble_{i}",
-                                text=f"Panel dialogue: {ptitle}",
-                                speaker=characters[i % len(characters)],
+                                text=str(ai_p.get("dialogue") or f"Panel dialogue: {resolved_title}").strip(),
+                                speaker=speaker_name,
                                 bubble_type=BubbleType.SHOUT if is_climax else BubbleType.SPEECH,
                                 x_percent=35.0,
                                 y_percent=22.0 + (i * 5),
@@ -346,6 +381,7 @@ class MangaEngine:
             "page_id": f"manga_page_{uuid.uuid4().hex[:8]}",
             "title": title,
             "layout_type": layout_type.value,
+            "ai_provider": ai_provider or "template-fallback",
             "total_panels": len(panels),
             "panels": [p.to_dict() for p in panels],
             "motion_comic_ready": True,

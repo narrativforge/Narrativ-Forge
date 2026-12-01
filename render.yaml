@@ -134,23 +134,33 @@ services:
       - key: OPENROUTER_BASE_URL
         value: https://openrouter.ai/api/v1
       - key: OPENROUTER_MODELS
-        value: google/gemma-4-31b-it:free,cohere/north-mini-code:free,nvidia/nemotron-3-super-120b-a12b:free,liquid/lfm-2.5-2.6b:free
+        value: nvidia/nemotron-3-ultra-550b-a55b:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: qwen/qwen3.8-27b
       - key: GROQ_FREE_TIER_ENABLED
-        value: "false"
+        value: "true"
       - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
       - key: CLOUDFLARE_API_TOKEN
         sync: false
+      - key: CLOUDFLARE_AI_API_TOKEN
+        sync: false
       - key: CLOUDFLARE_AI_MODEL
         value: "@cf/meta/llama-3.1-8b-instruct"
       - key: CLOUDFLARE_AI_FREE_TIER_ENABLED
-        value: "false"
+        value: "true"
+      - key: POLLINATIONS_API_KEY
+        sync: false
+      - key: POLLINATIONS_ENABLED
+        value: "true"
+      - key: POLLINATIONS_CHAT_FREE_TIER_ENABLED
+        value: "true"
+      - key: POLLINATIONS_CHAT_MODEL
+        value: openai
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_BASE_URL
@@ -174,7 +184,7 @@ services:
       - key: COHERE_MODEL
         value: command-r-08-2024
       - key: COHERE_FREE_TIER_ENABLED
-        value: "false"
+        value: "true"
       - key: NVIDIA_API_KEY
         sync: false
       - key: NVIDIA_BASE_URL

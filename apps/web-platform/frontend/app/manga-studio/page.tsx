@@ -149,12 +149,16 @@ export default function MangaStudioPage() {
   });
 
   const [motionComicExported, setMotionComicExported] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [exportTimeline, setExportTimeline] = useState<any | null>(null);
 
   const handleGenerate = async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await fetch(`${apiBase}/manga/generate`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
@@ -162,12 +166,14 @@ export default function MangaStudioPage() {
           layout_type: layoutType,
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        setMangaPage(data);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        throw new Error(typeof err.detail === "string" ? err.detail : `Manga generation failed (HTTP ${res.status})`);
       }
-    } catch {
-      // Keep existing preview
+      const data = await res.json();
+      setMangaPage(data);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to generate manga storyboard");
     } finally {
       setLoading(false);
     }
@@ -175,25 +181,28 @@ export default function MangaStudioPage() {
 
   const handlePlayBubbleVoice = async (text: string, bubbleId: string) => {
     setActiveVoiceBubbleId(bubbleId);
+    setErrorMsg(null);
     try {
       const res = await fetch(`${apiBase}/manga/synthesize-bubble-voice`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, voice: "ja-JP-NanamiNeural" }),
       });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.onended = () => {
-          setActiveVoiceBubbleId(null);
-          URL.revokeObjectURL(url);
-        };
-        await audio.play();
-      } else {
-        setActiveVoiceBubbleId(null);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        throw new Error(typeof err.detail === "string" ? err.detail : `Voice synthesis failed (HTTP ${res.status})`);
       }
-    } catch {
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => {
+        setActiveVoiceBubbleId(null);
+        URL.revokeObjectURL(url);
+      };
+      await audio.play();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Speech bubble voice synthesis failed");
       setActiveVoiceBubbleId(null);
     }
   };
@@ -201,20 +210,35 @@ export default function MangaStudioPage() {
   const handleExportMotionComic = async () => {
     if (!mangaPage) return;
     setLoading(true);
+    setErrorMsg(null);
     try {
-      await fetch(`${apiBase}/manga/motion-comic/export`, {
+      const res = await fetch(`${apiBase}/manga/motion-comic/export`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           manga_page: mangaPage,
           bgm_track: "anime_epic_battle.mp3"
         })
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        throw new Error(typeof err.detail === "string" ? err.detail : `Motion comic export failed (HTTP ${res.status})`);
+      }
+      const data = await res.json();
+      setExportTimeline(data);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${(mangaPage.page_id || "motion-comic")}.timeline.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
       setMotionComicExported(true);
       setTimeout(() => setMotionComicExported(false), 4000);
-    } catch {
-      setMotionComicExported(true);
-      setTimeout(() => setMotionComicExported(false), 4000);
+    } catch (err) {
+      setMotionComicExported(false);
+      setErrorMsg(err instanceof Error ? err.message : "Failed to export motion comic timeline");
     } finally {
       setLoading(false);
     }
@@ -298,6 +322,16 @@ export default function MangaStudioPage() {
           {importNotice && (
             <div style={{ marginTop: "12px", fontSize: "12px", color: "#a855f7", fontWeight: 600 }}>
               {importNotice}
+            </div>
+          )}
+          {errorMsg && (
+            <div role="alert" style={{ marginTop: "12px", padding: "10px 14px", borderRadius: "8px", border: "1px solid rgba(244, 63, 94, 0.4)", background: "rgba(244, 63, 94, 0.12)", color: "#fda4af", fontSize: "12.5px" }}>
+              {errorMsg}
+            </div>
+          )}
+          {exportTimeline && (
+            <div style={{ marginTop: "12px", padding: "10px 14px", borderRadius: "8px", border: "1px solid rgba(16, 185, 129, 0.35)", background: "rgba(16, 185, 129, 0.1)", color: "#6ee7b7", fontSize: "12.5px" }}>
+              Compiled Motion Comic Timeline ({exportTimeline.total_panels} panels · {exportTimeline.total_duration_seconds}s) downloaded as JSON.
             </div>
           )}
           {castLibrary.length > 0 && !importNotice && (

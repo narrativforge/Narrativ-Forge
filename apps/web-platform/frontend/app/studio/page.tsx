@@ -82,22 +82,24 @@ const MODULES = [
 
 export default function StudioHubPage() {
   const [stats, setStats] = useState<any>({
-    reference_videos: 8,
-    raw_footages: 24,
-    creative_concepts: 3,
-    timeline_projects: 4,
+    reference_videos: 0,
+    raw_footages: 0,
+    creative_concepts: 0,
+    timeline_projects: 0,
     curated_music_tracks: 4,
     curated_sfx_tracks: 4,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function fetchStats() {
       try {
+        setError("");
         const res = await api.studioOverview();
         if (res?.counts) setStats(res.counts);
-      } catch {
-        // Fallback smooth studio preview
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load Creative Studio telemetry");
       } finally {
         setLoading(false);
       }
@@ -147,8 +149,13 @@ export default function StudioHubPage() {
               <Sparkles size={13} />
               AI CREATIVE PRODUCTION EXPANSION
             </span>
-            <span style={{ fontSize: "12px", color: "#64748b" }}>• Standalone Studio</span>
+            <span style={{ fontSize: "12px", color: "#64748b" }}>• {loading ? "Syncing..." : "Live PostgreSQL Telemetry"}</span>
           </div>
+          {error && (
+            <div role="alert" style={{ marginBottom: "14px", padding: "10px 14px", borderRadius: "8px", border: "1px solid rgba(244,63,94,0.4)", background: "rgba(244,63,94,0.12)", color: "#fda4af", fontSize: "13px" }}>
+              {error}
+            </div>
+          )}
 
           <h1 style={{ fontSize: "28px", fontWeight: 700, color: "#f8fafc", margin: "0 0 10px 0" }}>
             Intelligent Video Editing · Cinematic Music · Creative Direction

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AppShell } from "../../../../components/app-shell";
 import { ErrorState } from "../../../../components/domain-forms";
-import { api, Asset } from "../../../../lib/api";
+import { api, apiBase, Asset } from "../../../../lib/api";
 
 import { Smartphone, Music, ShieldCheck } from "lucide-react";
 
@@ -119,7 +119,7 @@ export default function AssetLibraryPage() {
                   {asset.status}
                 </span>
                 <a
-                  href={`/api/v1/assets/${asset.id}/download`}
+                  href={`${apiBase}/assets/${asset.id}/download`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-button"

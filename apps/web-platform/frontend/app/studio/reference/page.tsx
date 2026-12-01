@@ -68,24 +68,28 @@ const SAMPLE_REFERENCES: ReferenceItem[] = [
 ];
 
 export default function ReferenceStudioPage() {
-  const [references, setReferences] = useState<ReferenceItem[]>(SAMPLE_REFERENCES);
+  const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [duration, setDuration] = useState("60");
   const [notes, setNotes] = useState("");
-  const [selectedRef, setSelectedRef] = useState<ReferenceItem | null>(SAMPLE_REFERENCES[0]);
+  const [selectedRef, setSelectedRef] = useState<ReferenceItem | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function load() {
       try {
+        setError("");
         const data = await api.listReferences();
-        if (data && data.length > 0) {
+        if (Array.isArray(data)) {
           setReferences(data);
-          setSelectedRef(data[0]);
+          setSelectedRef(data[0] || null);
         }
-      } catch {
-        // Fallback smooth preview
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load reference profiles");
+        setReferences(SAMPLE_REFERENCES);
+        setSelectedRef(SAMPLE_REFERENCES[0]);
       }
     }
     load();
@@ -95,6 +99,7 @@ export default function ReferenceStudioPage() {
     e.preventDefault();
     if (!title || !url) return;
     setAnalyzing(true);
+    setError("");
     try {
       const res = await api.analyzeReference({
         title,
@@ -114,33 +119,14 @@ export default function ReferenceStudioPage() {
           color_palette: res.analysis.color_palette,
           created_at: new Date().toISOString(),
         };
-        setReferences([newItem, ...references]);
+        setReferences((prev) => [newItem, ...prev]);
         setSelectedRef(newItem);
         setTitle("");
         setUrl("");
         setNotes("");
       }
-    } catch {
-      // Local fallback creation
-      const fallback: ReferenceItem = {
-        id: `ref-${Date.now()}`,
-        title,
-        file_url: url,
-        duration_seconds: parseFloat(duration) || 60,
-        shot_count: Math.round((parseFloat(duration) || 60) / 3.4),
-        pacing_cuts_per_minute: 17.5,
-        style_tags: ["Hyper-Paced Action", "Handheld Shaky-Cam", "Fast Whip-Pans", "Impact Strobe"],
-        color_palette: {
-          dominant_mood: "Teal & Warm Amber Contrast",
-          hex_colors: ["#080D1A", "#0E7490", "#F59E0B", "#1E293B", "#38BDF8"],
-          lighting_style: "Volumetric Fog & Rim-Lighting Keys",
-        },
-        created_at: new Date().toISOString(),
-      };
-      setReferences([fallback, ...references]);
-      setSelectedRef(fallback);
-      setTitle("");
-      setUrl("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to analyze reference video");
     } finally {
       setAnalyzing(false);
     }
@@ -169,6 +155,12 @@ export default function ReferenceStudioPage() {
             ကိုယ်ပိုင် Editing Style Profile တစ်ခု တည်ဆောက်ပေးပါမယ်။
           </p>
         </div>
+
+        {error && (
+          <div role="alert" style={{ padding: "12px 16px", borderRadius: "10px", border: "1px solid rgba(244,63,94,0.4)", background: "rgba(244,63,94,0.12)", color: "#fda4af", fontSize: "13px" }}>
+            {error}
+          </div>
+        )}
 
         {/* 2-Column Layout */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr", gap: "24px" }}>

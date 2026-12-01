@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "../../components/app-shell";
 import { ErrorState } from "../../components/domain-forms";
 import { Heart, MessageCircle, Bookmark, Share2, CheckCircle2, Smartphone } from "lucide-react";
-import { api, Episode } from "../../lib/api";
+import { api, apiBase, Episode } from "../../lib/api";
 
 const PLATFORMS = [
   { id: "tiktok", name: "TikTok", topMargin: "15%", bottomMargin: "22%", rightMargin: "18%" },
@@ -36,7 +36,8 @@ export default function PublishingPreparationPage() {
   async function load() {
     if (!episodeId) return;
     try {
-      const r = await fetch("/api/v1/episodes/" + episodeId + "/social-prep", { credentials: "include" });
+      setError("");
+      const r = await fetch(`${apiBase}/episodes/${episodeId}/social-prep`, { credentials: "include" });
       const b = await r.json();
       if (!r.ok) throw new Error(b.detail ?? "Failed to load publishing preparation");
       setItems(b);
@@ -50,8 +51,9 @@ export default function PublishingPreparationPage() {
 
   async function save() {
     setBusy(true);
+    setError("");
     try {
-      const r = await fetch("/api/v1/social-prep", {
+      const r = await fetch(`${apiBase}/social-prep`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

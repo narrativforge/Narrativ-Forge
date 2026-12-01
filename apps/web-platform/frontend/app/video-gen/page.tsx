@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import { AppShell } from "../../components/app-shell";
 import { api, Episode, Scene } from "../../lib/api";
+import { renderMotionStoryboardToWebm, StoryboardMotionFrame } from "../../lib/motion-canvas";
 
-type ProviderMode = "ltx" | "kling";
+type ProviderMode = "ltx" | "kling" | "motion";
 
 type ProviderStatusData = {
   kling_enabled: boolean;
@@ -41,6 +42,8 @@ type GeneratedClipResult = {
   width?: number;
   height?: number;
   seed?: number;
+  frames?: StoryboardMotionFrame[];
+  aiDirector?: string;
 };
 
 const COMPOSER_INBOX_KEY = "narrativ-composer-inbox-v1";
@@ -81,6 +84,11 @@ export default function VideoGenPage() {
   const [klingModel, setKlingModel] = useState("kling-v2-master");
   const [cfgScale, setCfgScale] = useState(0.5);
 
+  // Motion Storyboard settings (100% Free fallback)
+  const [motionAspectRatio, setMotionAspectRatio] = useState<"9:16" | "16:9" | "1:1">("9:16");
+  const [motionDuration, setMotionDuration] = useState("6");
+  const [ltxQuotaHit, setLtxQuotaHit] = useState(false);
+
   // Generation state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +118,8 @@ export default function VideoGenPage() {
           setProvider("kling");
         } else if (st.ltx_video_enabled) {
           setProvider("ltx");
+        } else {
+          setProvider("motion");
         }
       } catch (e) {
         setStatusError(e instanceof Error ? e.message : "Failed to load provider status");
@@ -184,14 +194,59 @@ export default function VideoGenPage() {
     }
   };
 
+  const runMotionGeneration = async (cleanPrompt: string) => {
+    setError(null);
+    setLtxQuotaHit(false);
+    setAttachMessage(null);
+    setCurrentResult(null);
+    setLoading(true);
+    try {
+      const res = await api.generateStoryboardMotion({
+        prompt: cleanPrompt,
+        aspect_ratio: motionAspectRatio,
+        duration_seconds: parseFloat(motionDuration) || 6.0,
+      });
+      const rendered = await renderMotionStoryboardToWebm(
+        res.frames || [],
+        motionAspectRatio,
+      );
+      const done: GeneratedClipResult = {
+        id: `motion_${Date.now()}`,
+        provider: "motion",
+        prompt: cleanPrompt,
+        status: "succeed",
+        videoUrl: rendered.videoUrl,
+        coverUrl: res.frames?.[0]?.image_url,
+        durationSeconds: rendered.durationSeconds,
+        width: rendered.width,
+        height: rendered.height,
+        frames: res.frames,
+        aiDirector: res.ai_director,
+      };
+      setCurrentResult(done);
+      setHistory((prev) => [done, ...prev.slice(0, 9)]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Keyframe Motion generation failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGenerate = async () => {
     if (!prompt.trim()) {
       setError("Prompt (မြင်ကွင်းဖော်ပြချက်) ထည့်ပေးပါ");
       return;
     }
     setError(null);
+    setLtxQuotaHit(false);
     setAttachMessage(null);
     setCurrentResult(null);
+
+    if (provider === "motion") {
+      await runMotionGeneration(prompt.trim());
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -248,7 +303,14 @@ export default function VideoGenPage() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Video generation failed");
+      const msg = e instanceof Error ? e.message : "Video generation failed";
+      setError(msg);
+      if (
+        provider === "ltx" &&
+        /quota|502|zerogpu|timed out|huggingface|unavailable/i.test(msg)
+      ) {
+        setLtxQuotaHit(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -287,7 +349,12 @@ export default function VideoGenPage() {
       const item = {
         id: clip.id,
         title: clip.prompt.slice(0, 60) || "AI Generated Clip",
-        provider: clip.provider === "kling" ? "kling_ai" : "ltx_video",
+        provider:
+          clip.provider === "kling"
+            ? "kling_ai"
+            : clip.provider === "motion"
+              ? "storyboard_motion"
+              : "ltx_video",
         duration_seconds: clip.durationSeconds || 5,
         source_url: clip.videoUrl,
         transition: "cross_dissolve",
@@ -309,7 +376,7 @@ export default function VideoGenPage() {
           <div>
             <h2>Generate Real AI Video Clips</h2>
             <p className="muted">
-              LTX-Video ZeroGPU (Free) &amp; Kling AI — generate clips, save to Episode Assets, or send to Video Composer
+              Free Storyboard Motion (Pollinations + Canvas), LTX-Video ZeroGPU &amp; Kling AI — generate clips, save to Episode Assets, or send to Video Composer
             </p>
           </div>
         </div>
@@ -323,6 +390,10 @@ export default function VideoGenPage() {
               <AlertCircle size={13} /> {statusError}
             </span>
           )}
+          <span className="vg-badge vg-badge--ok">
+            <CheckCircle2 size={13} />
+            STORYBOARD MOTION (Free) Ready
+          </span>
           <span className={`vg-badge ${ltxReady ? "vg-badge--ok" : "vg-badge--off"}`}>
             {ltxReady ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
             LTX-VIDEO (Free ZeroGPU) {ltxReady ? "Ready" : "Disabled"}
@@ -341,17 +412,24 @@ export default function VideoGenPage() {
           <div className="vg-provider-tabs">
             <button
               type="button"
+              className={`vg-tab ${provider === "motion" ? "is-active" : ""}`}
+              onClick={() => setProvider("motion")}
+            >
+              <Sparkles size={15} /> Motion (Free)
+            </button>
+            <button
+              type="button"
               className={`vg-tab ${provider === "ltx" ? "is-active" : ""}`}
               onClick={() => setProvider("ltx")}
             >
-              <Sparkles size={15} /> LTX-Video (Free)
+              <Video size={15} /> LTX ZeroGPU
             </button>
             <button
               type="button"
               className={`vg-tab ${provider === "kling" ? "is-active" : ""}`}
               onClick={() => setProvider("kling")}
             >
-              <Film size={15} /> Kling AI {klingReady ? "" : "(Setup needed)"}
+              <Film size={15} /> Kling AI {klingReady ? "" : "(Setup)"}
             </button>
           </div>
 
@@ -414,7 +492,43 @@ export default function VideoGenPage() {
             onChange={(e) => setNegPrompt(e.target.value)}
           />
 
-          {provider === "ltx" ? (
+          {provider === "motion" ? (
+            <>
+              <h3 className="vg-section-title" style={{ marginTop: 18 }}>Free Keyframe Motion Settings</h3>
+              <div className="vg-settings-grid">
+                <div className="vg-field">
+                  <label className="vg-label">Aspect Ratio</label>
+                  <select
+                    className="vg-select"
+                    value={motionAspectRatio}
+                    onChange={(e) => setMotionAspectRatio(e.target.value as "9:16" | "16:9" | "1:1")}
+                  >
+                    <option value="9:16">9:16 Vertical Shorts</option>
+                    <option value="16:9">16:9 Widescreen Cinema</option>
+                    <option value="1:1">1:1 Square Feed</option>
+                  </select>
+                </div>
+                <div className="vg-field">
+                  <label className="vg-label">Duration</label>
+                  <select
+                    className="vg-select"
+                    value={motionDuration}
+                    onChange={(e) => setMotionDuration(e.target.value)}
+                  >
+                    {["4.5", "6", "9", "12"].map((d) => (
+                      <option key={d} value={d}>{d}s (3 Scenes)</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="vg-ok-box" style={{ marginTop: 12, fontSize: 12 }}>
+                <CheckCircle2 size={15} />
+                <div>
+                  Uses Free AI Director + Pollinations FLUX keyframes + Ken Burns Canvas WebM encoder. Zero ZeroGPU quota required.
+                </div>
+              </div>
+            </>
+          ) : provider === "ltx" ? (
             <>
               <h3 className="vg-section-title" style={{ marginTop: 18 }}>LTX-Video Settings</h3>
               <div className="vg-settings-grid">
@@ -541,6 +655,24 @@ export default function VideoGenPage() {
           )}
 
           {error && <div className="vg-error-box"><XCircle size={15} /> {error}</div>}
+          {ltxQuotaHit && prompt.trim() && (
+            <div className="vg-warn-box" style={{ flexDirection: "column", gap: 10 }}>
+              <div>
+                <strong>ZeroGPU Quota Hit or Busy.</strong> Render shared IPs sometimes hit HuggingFace ZeroGPU limits. Generate instantly with our 100% Free Keyframe Motion engine instead:
+              </div>
+              <button
+                type="button"
+                className="primary"
+                style={{ alignSelf: "flex-start" }}
+                onClick={() => {
+                  setProvider("motion");
+                  void runMotionGeneration(prompt.trim());
+                }}
+              >
+                <Sparkles size={14} /> Generate with Keyframe Motion (Free, No Quota)
+              </button>
+            </div>
+          )}
           {attachMessage && <div className="vg-ok-box"><CheckCircle2 size={15} /> {attachMessage}</div>}
 
           <button
@@ -550,9 +682,9 @@ export default function VideoGenPage() {
             disabled={loading || !prompt.trim() || (provider === "kling" && !klingReady) || (provider === "ltx" && !ltxReady)}
           >
             {loading ? (
-              <><Loader2 size={16} className="vg-icon-spin" /> Generating clip (may take 15–90s)…</>
+              <><Loader2 size={16} className="vg-icon-spin" /> {provider === "motion" ? "Choreographing keyframes & rendering WebM…" : "Generating clip (may take 15–90s)…"}</>
             ) : (
-              <><Sparkles size={16} /> Generate Video ({provider === "ltx" ? "LTX Free" : "Kling AI"})</>
+              <><Sparkles size={16} /> Generate Video ({provider === "motion" ? "Keyframe Motion Free" : provider === "ltx" ? "LTX Free" : "Kling AI"})</>
             )}
           </button>
         </div>
@@ -623,7 +755,7 @@ export default function VideoGenPage() {
                 >
                   <Send size={14} /> Send to Composer
                 </button>
-                {selectedEpisodeId && (
+                {selectedEpisodeId && !currentResult.videoUrl.startsWith("blob:") && (
                   <button
                     type="button"
                     className="vg-secondary-btn"
@@ -636,13 +768,34 @@ export default function VideoGenPage() {
                 <a
                   className="text-button"
                   href={currentResult.videoUrl}
-                  download
+                  download={currentResult.provider === "motion" ? "storyboard-motion.webm" : "ai-clip.mp4"}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Download MP4
+                  {currentResult.provider === "motion" ? "Download WebM" : "Download MP4"}
                 </a>
               </div>
+
+              {currentResult.frames && currentResult.frames.length > 0 && (
+                <div style={{ marginTop: 8, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+                  <div className="vg-section-title">
+                    AI Director Storyboard Keyframes ({currentResult.aiDirector || "free"})
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                    {currentResult.frames.map((fr) => (
+                      <div key={fr.scene_number} style={{ background: "#0b0f15", border: "1px solid var(--border)", borderRadius: 8, padding: 6 }}>
+                        <img
+                          src={fr.image_url}
+                          alt={fr.caption}
+                          style={{ width: "100%", height: 90, objectFit: "cover", borderRadius: 6, marginBottom: 6 }}
+                        />
+                        <div style={{ fontSize: 11, fontWeight: 600 }}>#{fr.scene_number} {fr.caption}</div>
+                        <div className="muted" style={{ fontSize: 10 }}>{fr.motion_effect} · {fr.duration_seconds}s</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -696,7 +849,8 @@ export default function VideoGenPage() {
         .vg-layout { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
         @media(max-width:960px){ .vg-layout{ grid-template-columns:1fr; } }
 
-        .vg-provider-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+        .vg-provider-tabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px; }
+        @media(max-width:560px){ .vg-provider-tabs{ grid-template-columns:1fr; } }
         .vg-tab { display:flex; align-items:center; justify-content:center; gap:7px; padding:10px; border-radius:10px; border:1px solid var(--border); background:#0b0f15; color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; }
         .vg-tab.is-active { border-color:rgba(216,255,79,.45); background:rgba(216,255,79,.1); color:var(--accent); }
 

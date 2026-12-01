@@ -82,20 +82,23 @@ const SAMPLE_FOOTAGES: RawFootageItem[] = [
 ];
 
 export default function RawFootageHubPage() {
-  const [footages, setFootages] = useState<RawFootageItem[]>(SAMPLE_FOOTAGES);
+  const [footages, setFootages] = useState<RawFootageItem[]>([]);
   const [highlightsOnly, setHighlightsOnly] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [filename, setFilename] = useState("");
   const [fileUrl, setFileUrl] = useState("");
   const [duration, setDuration] = useState("20");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function load() {
       try {
+        setError("");
         const data = await api.listFootages(highlightsOnly);
-        if (data && data.length > 0) setFootages(data);
-      } catch {
-        // Fallback smooth preview
+        if (Array.isArray(data)) setFootages(data);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load raw footages");
+        setFootages(SAMPLE_FOOTAGES);
       }
     }
     load();
@@ -105,6 +108,7 @@ export default function RawFootageHubPage() {
     e.preventDefault();
     if (!filename || !fileUrl) return;
     setScanning(true);
+    setError("");
     try {
       const res = await api.scanFootage({
         filename,
@@ -127,32 +131,12 @@ export default function RawFootageHubPage() {
           scenes: res.scanned_data.scenes,
           created_at: new Date().toISOString(),
         };
-        setFootages([newItem, ...footages]);
+        setFootages((prev) => [newItem, ...prev]);
         setFilename("");
         setFileUrl("");
       }
-    } catch {
-      // Local fallback
-      const fallbackItem: RawFootageItem = {
-        id: `foot-${Date.now()}`,
-        filename,
-        file_url: fileUrl,
-        duration_seconds: parseFloat(duration) || 20,
-        resolution: "1080x1920",
-        quality_score: 91.0,
-        stability_score: 87.0,
-        camera_movement: "Dynamic Gimbal Tracking",
-        selected_highlight: true,
-        tags: ["b-roll", "protagonist", "action"],
-        scenes: [
-          { scene_id: "s1", start_time: 0, end_time: 5, duration: 5, shot_type: "Establishing Shot", camera_movement: "Pan", is_highlight: false },
-          { scene_id: "s2", start_time: 5, end_time: 12, duration: 7, shot_type: "Close-Up Hero", camera_movement: "Track", is_highlight: true },
-        ],
-        created_at: new Date().toISOString(),
-      };
-      setFootages([fallbackItem, ...footages]);
-      setFilename("");
-      setFileUrl("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to scan raw footage");
     } finally {
       setScanning(false);
     }
@@ -177,13 +161,19 @@ export default function RawFootageHubPage() {
             <FolderOpen size={14} /> MODULE 02 · RAW FOOTAGE INTELLIGENCE
           </div>
           <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#f8fafc", margin: "0 0 6px 0" }}>
-            AI Automated Scene Detection & Best Shot Selection
+            AI Automated Scene Detection &amp; Best Shot Selection
           </h2>
           <p style={{ fontSize: "14px", color: "#94a3b8", margin: 0, maxWidth: "720px", lineHeight: "1.5" }}>
             ရိုက်ကူးထားသော Raw Video ဖိုင်များကို တင်လိုက်သည်နှင့် AI က လှုပ်ခါနေသော frame များနှင့် အသုံးမလိုသောအပိုင်းများကို ဖယ်ထုတ်ပေးပြီး
             အကောင်းဆုံး Highlights များနှင့် B-Roll Scene များကို အလိုအလျောက် ရွေးထုတ် Tagging တပ်ပေးပါမည်။
           </p>
         </div>
+
+        {error && (
+          <div role="alert" style={{ padding: "12px 16px", borderRadius: "10px", border: "1px solid rgba(244,63,94,0.4)", background: "rgba(244,63,94,0.12)", color: "#fda4af", fontSize: "13px" }}>
+            {error}
+          </div>
+        )}
 
         {/* Scan Input Drawer */}
         <div style={{
