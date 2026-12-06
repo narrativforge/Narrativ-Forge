@@ -25,7 +25,7 @@ export default function SettingsPage() {
     setLoading(true);
     setError("");
     const results = await Promise.allSettled([
-      api.me(), api.getWorkspace(), api.health(), api.getGoogleDriveStatus(),
+      api.me(), api.getWorkspace(), api.health(), api.getGoogleDriveStatus(true),
     ] as const);
     if (results[0].status === "fulfilled") setAccount(results[0].value);
     if (results[1].status === "fulfilled") setWorkspace(results[1].value);
@@ -95,11 +95,32 @@ export default function SettingsPage() {
             <span className={health?.status === "ok" ? "ds-badge" : "ds-badge settings-status-muted"}>{loading ? "Checking" : health?.status ?? "Unavailable"}</span>
           </div>
           <div className="settings-integration-row">
-            <div><strong>Google Drive</strong><span>{drive?.connected ? "Account connected" : "Not connected"}</span></div>
-            <span className={drive?.connected ? "ds-badge" : "ds-badge settings-status-muted"}>{loading ? "Checking" : drive?.connected ? "Connected" : "Disconnected"}</span>
+            <div>
+              <strong>Google Drive</strong>
+              <span>
+                {drive?.requires_reauthorization
+                  ? "Reconnect needed — refresh token expired or revoked"
+                  : drive?.connected
+                    ? "Account connected"
+                    : "Not connected"}
+              </span>
+            </div>
+            <span className={drive?.connected && !drive?.requires_reauthorization ? "ds-badge" : "ds-badge settings-status-muted"}>
+              {loading
+                ? "Checking"
+                : drive?.requires_reauthorization
+                  ? "Reconnect needed"
+                  : drive?.connected
+                    ? "Connected"
+                    : "Disconnected"}
+            </span>
           </div>
-          <button type="button" className="primary settings-action" onClick={connectDrive} disabled={loading || busy || Boolean(drive?.connected)}>
-            {busy ? "Opening connection…" : drive?.connected ? "Google Drive connected" : "Connect Google Drive"}
+          <button type="button" className="primary settings-action" onClick={connectDrive} disabled={loading || busy}>
+            {busy
+              ? "Opening connection…"
+              : drive?.requires_reauthorization || drive?.connected
+                ? "Reconnect Google Drive"
+                : "Connect Google Drive"}
           </button>
           <p className="settings-note">Drive connection uses Google OAuth. Final exports remain subject to the human approval gate.</p>
         </section>

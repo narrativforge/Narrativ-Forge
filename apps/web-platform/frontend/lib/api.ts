@@ -174,7 +174,15 @@ export const api = {
   getBilling: () => request("/phase4/billing"),
   createCheckout: (plan: "pro" | "business") => request<{ id: string; url: string; plan: string }>("/phase4/billing/checkout?plan=" + encodeURIComponent(plan), { method: "POST" }),
   createBillingPortal: () => request<{ url: string }>("/phase4/billing/portal", { method: "POST" }),
-  getGoogleDriveStatus: () => request<{ connected: boolean; provider: string; scope?: string | null }>("/drive/google/status"),
+  getGoogleDriveStatus: (verify = false) =>
+    request<{
+      connected: boolean;
+      provider: string;
+      scope?: string | null;
+      redirect_uri?: string;
+      token_valid?: boolean;
+      requires_reauthorization?: boolean;
+    }>("/drive/google/status" + (verify ? "?verify=true" : "")),
   getGoogleDriveStartUrl: () => request<{ authorization_url: string }>("/drive/google/start"),
   listHooks: (q?: string) => request<Array<{ id: string; hook_text: string; hook_type: string; topic?: string; emotion?: string; used_count: number; performance_score?: number }>>("/hooks" + (q ? "?q=" + encodeURIComponent(q) : "")),
   listProductionLogs: () => request<ManualProductionLog[]>("/manual-production-logs"),

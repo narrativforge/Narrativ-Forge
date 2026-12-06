@@ -37,10 +37,21 @@ const studioMappings: Record<string, { title: string; subpath: string; iconKey: 
   "export": { title: "Drive Export", subpath: "export", iconKey: "export", desc: "Package and export finished assets directly to Google Drive." },
 };
 
+const MODULE_ALIAS_MAP: Record<string, string> = {
+  "episode-export-page": "export",
+  "episode-export": "export",
+  "drive-export": "export",
+};
+
 export default function ModulePage({ params }: { params: Promise<{ module: string[] }> }) {
   const resolvedParams = use(params);
   const rawKey = resolvedParams.module.join("/");
-  const studio = studioMappings[rawKey] || studioMappings[resolvedParams.module[0]];
+  const normalizedKey = rawKey.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const aliasKey = MODULE_ALIAS_MAP[normalizedKey];
+  const studio =
+    studioMappings[rawKey] ||
+    (aliasKey ? studioMappings[aliasKey] : undefined) ||
+    studioMappings[resolvedParams.module[0]];
 
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(true);
