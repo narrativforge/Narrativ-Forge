@@ -76,6 +76,32 @@ def _build_system_prefix(db: Session) -> str:
         return ""
 
 
+def build_brain_soul_prompt_prefix(db: Session | None, max_chars: int = 1200) -> str:
+    """Return bounded Brain Soul rules + latest weekly synthesis for creative AI generation."""
+    if db is None:
+        return ""
+    parts: list[str] = []
+    prefix = _build_system_prefix(db)
+    if prefix:
+        parts.append(prefix.strip())
+    try:
+        latest = (
+            db.query(BrainSoulSynthesis)
+            .order_by(BrainSoulSynthesis.created_at.desc())
+            .first()
+        )
+        if latest and latest.synthesis_text:
+            parts.append(
+                f"[Latest Brain Synthesis ({latest.period_label} · {latest.topic})]\n"
+                f"{latest.synthesis_text.strip()[:450]}"
+            )
+    except Exception:
+        pass
+    if not parts:
+        return ""
+    return ("\n\n".join(parts))[:max_chars] + "\n\n"
+
+
 # ── request models ────────────────────────────────────────────────────────────
 
 class ContextUpsert(BaseModel):
@@ -367,4 +393,68 @@ def soul_status(
         "active_context_entries": context_count,
         "total_syntheses": synthesis_count,
         "latest_synthesis_at": latest_at,
+    }
+
+
+class TeachBrainRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    key: str | None = Field(default=None, max_length=120)
+    description: str = Field(default="Taught via Brain Studio", max_length=500)
+
+
+@router.post("/teach", status_code=201)
+def teach_soul_rule(
+    payload: TeachBrainRequest,
+    _user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Deterministically teach a permanent Soul rule/preference with zero LLM quota."""
+    import re as _re
+    from uuid import uuid4 as _uuid4
+
+    cleaned = _re.sub(
+        r"^(?:/teach|remember(?:\s+that)?|မှတ်ထားပါ|မှတ်ထား)\s*[:：\-]?\s*",
+        "",
+        payload.text.strip(),
+        count=1,
+        flags=_re.IGNORECASE,
+    ).strip() or payload.text.strip()
+
+    explicit_key = (payload.key or "").strip()
+    kv_match = _re.match(r"^([A-Za-z0-9_.\- ]{2,40})\s*(?:=|:)\s*(.+)$", cleaned)
+    if explicit_key:
+        raw_key, value = explicit_key, (kv_match.group(2).strip() if kv_match else cleaned)
+    elif kv_match:
+        raw_key, value = kv_match.group(1).strip(), kv_match.group(2).strip()
+    else:
+        raw_key, value = f"taught_rule_{_uuid4().hex[:6]}", cleaned
+
+    slug = _re.sub(r"[^a-z0-9]+", "_", raw_key.lower()).strip("_") or f"rule_{_uuid4().hex[:6]}"
+    slug = slug[:120]
+
+    existing = db.query(BrainSoulContext).filter_by(context_key=slug).first()
+    if existing:
+        existing.context_value = value[:4000]
+        existing.description = payload.description or existing.description
+        existing.is_active = True
+        existing.updated_by = "user"
+        db.commit()
+        db.refresh(existing)
+        entry = existing
+    else:
+        entry = BrainSoulContext(
+            context_key=slug,
+            context_value=value[:4000],
+            description=payload.description,
+            is_active=True,
+            updated_by="user",
+        )
+        db.add(entry)
+        db.commit()
+        db.refresh(entry)
+
+    return {
+        "saved_as": "rule",
+        "entry": entry.to_dict(),
+        "message": f"Saved permanent Brain Soul rule '{entry.context_key}'.",
     }

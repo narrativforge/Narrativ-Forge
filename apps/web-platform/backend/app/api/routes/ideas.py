@@ -6,6 +6,7 @@ from ...db import get_db
 from ...models import Idea
 from ...services.ai_adapter import generate_structured_json
 from ..dependencies import get_current_membership, get_current_user, require_roles
+from .brain_soul import build_brain_soul_prompt_prefix
 
 router = APIRouter(prefix="/ideas", tags=["ideas"])
 
@@ -82,10 +83,13 @@ def brainstorm_ideas(
     payload: IdeaBrainstormRequest,
     membership=Depends(get_current_membership),
     _: dict = Depends(require_roles("owner", "editor")),
+    db: Session = Depends(get_db),
 ):
     """Brainstorm 3 Burmese/English short-form video story seeds via free AI chain."""
+    soul_prefix = build_brain_soul_prompt_prefix(db, max_chars=1200)
     parsed, provider = generate_structured_json(
         system_prompt=(
+            f"{soul_prefix}"
             "You are a viral Burmese short-form content director. Generate 3 distinct video story ideas. "
             "Respond ONLY with valid JSON: {\"ideas\":[{\"title\":\"...\",\"concept\":\"...\",\"category\":\"...\",\"hook\":\"...\"}]}"
         ),

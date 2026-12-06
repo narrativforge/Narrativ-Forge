@@ -22,6 +22,7 @@ from ...db import get_db
 from ...core.config import settings
 from ...services.ai_adapter import generate_structured_json
 from ..dependencies import get_current_user
+from .brain_soul import build_brain_soul_prompt_prefix
 
 log = logging.getLogger("narrativ.seo_hook")
 router = APIRouter(prefix="/brain/seo", tags=["seo-hook"])
@@ -101,7 +102,9 @@ def generate_seo_hooks(
     Uses LLM (OpenRouter free tier) with an extractive fallback.
     No extra API key needed — reuses OPENROUTER_API_KEY.
     """
+    soul_prefix = build_brain_soul_prompt_prefix(db, max_chars=1200)
     system_prompt = (
+        f"{soul_prefix}"
         "You are an expert content strategist specialising in story hooks and SEO. "
         "Generate exactly 5 hook variants for the given story. "
         "Each hook must be under 20 words and maximise engagement. "

@@ -181,6 +181,7 @@ class CreativeStudioService:
         episode_title: str,
         logline: str,
         target_duration_seconds: int = 180,
+        soul_prefix: str = "",
     ) -> List[Dict[str, Any]]:
         """
         Module 3: AI Creative Director
@@ -253,6 +254,7 @@ class CreativeStudioService:
 
         parsed, _provider = generate_structured_json(
             system_prompt=(
+                f"{soul_prefix}"
                 "You are an AI Film Creative Director. Return exactly 3 directing concepts for the story "
                 "(types: epic_cinematic, fast_paced_social, emotional_storytelling). "
                 "Respond ONLY with valid JSON: {\"concepts\":[{\"concept_type\":\"epic_cinematic\",\"title\":\"...\","

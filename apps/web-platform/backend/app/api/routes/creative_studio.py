@@ -18,6 +18,7 @@ from ...models.creative_studio import (
 )
 from ...services.creative_studio import CreativeStudioService
 from ..dependencies import get_current_membership, require_roles
+from .brain_soul import build_brain_soul_prompt_prefix
 
 router = APIRouter(
     prefix="/creative-studio",
@@ -281,6 +282,7 @@ def generate_concepts(
         episode_title=payload.episode_title,
         logline=payload.logline,
         target_duration_seconds=payload.target_duration_seconds,
+        soul_prefix=build_brain_soul_prompt_prefix(db, max_chars=1200),
     )
 
     created = []

@@ -115,33 +115,90 @@ def semantic_search(
     membership=Depends(get_current_membership),
     db: Session = Depends(get_db),
 ):
-    from ...services.rag_embeddings import (
-        generate_mock_embedding,
-        cosine_similarity,
-        VOYAGE_VECTOR_DIMENSION,
-    )
+    """Hybrid Unicode trigram + lexical relevance search across Ideas, Series, Episodes & Scripts."""
+    from ...services.rag_embeddings import VOYAGE_VECTOR_DIMENSION
 
-    query_vec = generate_mock_embedding(q)
-    assert len(query_vec) == VOYAGE_VECTOR_DIMENSION
+    term = q.strip()
+    norm_q = term.casefold()
+    tokens = [tok for tok in norm_q.split() if tok][:8]
 
-    # Score ideas semantically
-    ideas = db.query(Idea).filter(Idea.organization_id == membership.organization_id).limit(20).all()
-    scored = []
-    for idea in ideas:
-        text = f"{idea.title} {idea.concept or ''} {idea.hook or ''}"
-        idea_vec = generate_mock_embedding(text)
-        sim = cosine_similarity(query_vec, idea_vec)
+    def _trigrams(text: str) -> set[str]:
+        s = f" {text.casefold()} "
+        if len(s) < 3:
+            return {s} if s.strip() else set()
+        return {s[i : i + 3] for i in range(len(s) - 2)}
+
+    q_trigrams = _trigrams(norm_q)
+
+    def _score_text(title: str, body: str) -> float:
+        combined = f"{title} {body}".casefold()
+        if not combined.strip():
+            return 0.0
+        exact_boost = 0.55 if norm_q and norm_q in combined else 0.0
+        title_boost = 0.2 if norm_q and norm_q in title.casefold() else 0.0
+        token_hits = sum(1 for tok in tokens if tok in combined)
+        token_score = (0.25 * (token_hits / len(tokens))) if tokens else 0.0
+        c_tri = _trigrams(combined[:600])
+        union_len = len(q_trigrams | c_tri) or 1
+        trigram_jaccard = len(q_trigrams & c_tri) / union_len
+        return round(min(1.0, exact_boost + title_boost + token_score + 0.4 * trigram_jaccard), 4)
+
+    org_id = membership.organization_id
+    scored: list[dict] = []
+
+    for idea in db.query(Idea).filter(Idea.organization_id == org_id).order_by(Idea.created_at.desc()).limit(25).all():
+        body = f"{idea.concept or ''} {idea.hook or ''}".strip()
         scored.append({
             "type": "idea",
             "id": idea.id,
             "title": idea.title,
-            "similarity": round(sim, 4),
+            "snippet": body[:220],
+            "similarity": _score_text(idea.title or "", body),
+        })
+
+    for series in db.query(Series).filter(Series.organization_id == org_id).order_by(Series.updated_at.desc()).limit(20).all():
+        body = series.description or ""
+        scored.append({
+            "type": "series",
+            "id": series.id,
+            "title": series.title,
+            "snippet": body[:220],
+            "similarity": _score_text(series.title or "", body),
+        })
+
+    for ep in db.query(Episode).filter(Episode.organization_id == org_id).order_by(Episode.updated_at.desc()).limit(20).all():
+        body = f"{ep.synopsis or ''} {ep.category or ''}".strip()
+        scored.append({
+            "type": "episode",
+            "id": ep.id,
+            "title": ep.title,
+            "snippet": body[:220],
+            "similarity": _score_text(ep.title or "", body),
+        })
+
+    for sc in (
+        db.query(Script)
+        .join(Episode, Script.episode_id == Episode.id)
+        .filter(Episode.organization_id == org_id)
+        .order_by(Script.updated_at.desc())
+        .limit(20)
+        .all()
+    ):
+        body = sc.content or ""
+        scored.append({
+            "type": "script",
+            "id": sc.id,
+            "episode_id": sc.episode_id,
+            "title": sc.title or "Untitled",
+            "snippet": body[:220],
+            "similarity": _score_text(sc.title or "", body),
         })
 
     scored.sort(key=lambda x: x["similarity"], reverse=True)
     return {
         "query": q,
         "vector_dimension": VOYAGE_VECTOR_DIMENSION,
+        "mode": "hybrid_trigram_lexical",
         "results": scored[:10],
     }
 
