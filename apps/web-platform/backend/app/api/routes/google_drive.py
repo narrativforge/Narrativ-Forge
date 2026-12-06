@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import html
 import json
 import secrets
 import time
@@ -9,7 +10,8 @@ from urllib.parse import urlencode
 
 import httpx
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from ...core.config import settings
@@ -58,10 +60,33 @@ def _verify_state(value: str):
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state") from exc
 
+def _redirect_uri() -> str:
+    return settings.resolved_google_redirect_uri
+
+
 @router.get("/status")
-def google_status(user=Depends(require_roles("owner", "editor")), membership=Depends(current_membership), db: Session = Depends(get_db)):
+async def google_status(
+    verify: bool = False,
+    user=Depends(require_roles("owner", "editor")),
+    membership=Depends(current_membership),
+    db: Session = Depends(get_db),
+):
     item = db.query(GoogleDriveConnection).filter(GoogleDriveConnection.user_email == user["email"], GoogleDriveConnection.organization_id == membership.organization_id).first()
-    return {"connected": bool(item), "provider": "google_drive", "scope": item.scope if item else None}
+    payload = {
+        "connected": bool(item),
+        "provider": "google_drive",
+        "scope": item.scope if item else None,
+        "redirect_uri": _redirect_uri(),
+    }
+    if verify and item:
+        try:
+            await access_token_for(user["email"], membership.organization_id, db)
+            payload["token_valid"] = True
+            payload["requires_reauthorization"] = False
+        except HTTPException:
+            payload["token_valid"] = False
+            payload["requires_reauthorization"] = True
+    return payload
 
 @router.get("/start")
 def google_start(response: Response, user=Depends(require_roles("owner", "editor")), membership=Depends(current_membership)):
@@ -81,7 +106,7 @@ def google_start(response: Response, user=Depends(require_roles("owner", "editor
     )
     params = {
         "client_id": settings.google_client_id,
-        "redirect_uri": settings.google_redirect_uri,
+        "redirect_uri": _redirect_uri(),
         "response_type": "code",
         "scope": GOOGLE_SCOPE,
         "access_type": "offline",
@@ -94,6 +119,7 @@ def google_start(response: Response, user=Depends(require_roles("owner", "editor
 async def google_callback(
     code: str,
     state: str,
+    request: Request,
     response: Response,
     state_cookie: str | None = Cookie(default=None, alias=GOOGLE_OAUTH_STATE_COOKIE),
     db: Session = Depends(get_db),
@@ -116,13 +142,13 @@ async def google_callback(
     if not settings.google_client_id or not settings.google_client_secret:
         raise HTTPException(status_code=503, detail="Google OAuth credentials are not configured")
     async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.post("https://oauth2.googleapis.com/token", data={
+        token_resp = await client.post("https://oauth2.googleapis.com/token", data={
             "code": code, "client_id": settings.google_client_id, "client_secret": settings.google_client_secret,
-            "redirect_uri": settings.google_redirect_uri, "grant_type": "authorization_code",
+            "redirect_uri": _redirect_uri(), "grant_type": "authorization_code",
         })
-    if response.status_code >= 400:
+    if token_resp.status_code >= 400:
         raise HTTPException(status_code=502, detail="Google OAuth token exchange failed")
-    token = response.json()
+    token = token_resp.json()
     refresh_token = token.get("refresh_token")
     if not refresh_token:
         raise HTTPException(status_code=502, detail="Google did not return a refresh token")
@@ -138,6 +164,24 @@ async def google_callback(
     item.expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(token.get("expires_in", 3600))) if access_token else None
     item.scope = token.get("scope", GOOGLE_SCOPE)
     db.commit()
+    if "text/html" in (request.headers.get("accept") or "").lower():
+        frontend_url = html.escape(settings.frontend_base_url.rstrip("/"))
+        html_body = (
+            "<!doctype html><html><body style='font-family:system-ui,sans-serif;background:#0b0d12;color:#f4f4f5;padding:2rem;'>"
+            "<h2>Google Drive Connected</h2>"
+            "<p>Narrativ Forge has stored your Google Drive authorization securely.</p>"
+            f"<p><a href='{frontend_url}/episodes' style='color:#d8ff4f;'>Return to Narrativ Forge &rarr;</a></p>"
+            "</body></html>"
+        )
+        html_resp = HTMLResponse(content=html_body, headers={"Cache-Control": "no-store"})
+        html_resp.delete_cookie(
+            key=GOOGLE_OAUTH_STATE_COOKIE,
+            path=GOOGLE_OAUTH_STATE_COOKIE_PATH,
+            secure=settings.session_cookie_secure,
+            httponly=True,
+            samesite="lax",
+        )
+        return html_resp
     return {"connected": True, "provider": "google_drive", "message": "Google Drive connected. Return to Narrativ Forge."}
 
 async def access_token_for(user_email: str, organization_id: str, db: Session):

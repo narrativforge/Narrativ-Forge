@@ -43,6 +43,26 @@ def test_google_oauth_nonce_cookie_is_short_lived_and_callback_scoped(monkeypatc
     assert "path=/api/v1/drive/google/callback" in cookie
 
 
+def test_google_oauth_uses_drive_redirect_uri_fallback_when_default_local(monkeypatch):
+    from starlette.responses import Response
+    from urllib.parse import urlparse, parse_qs
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "google_client_id", "test-client")
+    monkeypatch.setattr(settings, "google_client_secret", "test-secret")
+    monkeypatch.setattr(settings, "oauth_encryption_key", "test-oauth-state-signing-key")
+    monkeypatch.setattr(settings, "google_redirect_uri", "http://localhost:8001/api/v1/drive/google/callback")
+    monkeypatch.setattr(settings, "google_drive_redirect_uri", "https://narrativ-forge.onrender.com/api/v1/drive/google/callback")
+
+    payload = google_drive.google_start(
+        Response(),
+        user={"email": "owner@example.test"},
+        membership=SimpleNamespace(organization_id="org-1"),
+    )
+    qs = parse_qs(urlparse(payload["authorization_url"]).query)
+    assert qs["redirect_uri"] == ["https://narrativ-forge.onrender.com/api/v1/drive/google/callback"]
+
+
 def test_webhook_requires_explicit_event_subscriptions():
     with pytest.raises(ValueError):
         phase4.WebhookCreate(url="https://hooks.example.test/narrativ", events=[])

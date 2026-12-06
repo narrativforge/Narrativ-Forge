@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:8001/api/v1/drive/google/callback"
+    google_drive_redirect_uri: str = ""
     oauth_encryption_key: str = ""
     frontend_base_url: str = "http://localhost:3000"
     smtp_host: str = ""
@@ -165,6 +166,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
+
+    @property
+    def resolved_google_redirect_uri(self) -> str:
+        default_local = "http://localhost:8001/api/v1/drive/google/callback"
+        if self.google_redirect_uri and self.google_redirect_uri != default_local:
+            return self.google_redirect_uri
+        if self.google_drive_redirect_uri.strip():
+            return self.google_drive_redirect_uri.strip()
+        return self.google_redirect_uri
 
     def validate_runtime(self) -> None:
         if not self.is_production:
