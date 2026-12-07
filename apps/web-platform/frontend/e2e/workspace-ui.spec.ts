@@ -60,6 +60,6 @@ test("authenticated workspace UI routes use real API data and accessible mobile 
 
   await page.goto("/recap");
   await expect(page.getByRole("heading", { name: "Shape the story before you cut the film." })).toBeVisible();
-  await expect(page.getByText(/template-based script draft/i)).toBeVisible();
+  await expect(page.getByText(/Free-tier AI/i).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Preview edit plan" })).toBeDisabled();
 });
