@@ -87,11 +87,11 @@ def test_openrouter_configuration_filters_nonfree_models(monkeypatch):
     monkeypatch.setattr(
         ai_adapter.settings,
         "openrouter_models",
-        "cohere/north-mini-code:free,openai/gpt-4o,openrouter/free,poolside/laguna-s-2.1:free",
+        "google/gemma-4-31b-it:free,openai/gpt-4o,openrouter/free,poolside/laguna-s-2.1:free",
     )
     providers = _configured_chat_providers()
     assert [provider.model for provider in providers] == [
-        "cohere/north-mini-code:free",
+        "google/gemma-4-31b-it:free",
     ]
     assert all(provider.name.startswith("openrouter-") for provider in providers)
 
@@ -152,10 +152,10 @@ def test_openrouter_agentic_harness_only_models_are_not_allowed_for_chat_complet
     monkeypatch.setattr(
         ai_adapter.settings,
         "openrouter_models",
-        "thinkingmachines/inkling-small:free,thinkingmachines/inkling:free,cohere/north-mini-code:free",
+        "thinkingmachines/inkling-small:free,thinkingmachines/inkling:free,google/gemma-4-31b-it:free",
     )
     providers = _configured_chat_providers()
-    assert [provider.model for provider in providers] == ["cohere/north-mini-code:free"]
+    assert [provider.model for provider in providers] == ["google/gemma-4-31b-it:free"]
 
 @pytest.mark.parametrize(
     "base_url",
@@ -180,7 +180,7 @@ def test_openrouter_free_only_policy_blocks_unsafe_base_url_before_network(monke
         "openrouter-1",
         "test-key",
         base_url,
-        "cohere/north-mini-code:free",
+        "google/gemma-4-31b-it:free",
         1,
     )
     with pytest.raises(ValueError, match="requires HTTPS"):
@@ -193,8 +193,8 @@ def test_openrouter_free_router_and_privacy_risky_model_are_not_configured(monke
 
     monkeypatch.setattr(ai_adapter.settings, "openrouter_api_key", "test-key")
     monkeypatch.setattr(ai_adapter.settings, "openrouter_base_url", "https://openrouter.ai/api/v1")
-    monkeypatch.setattr(ai_adapter.settings, "openrouter_models", "openrouter/free,poolside/laguna-s-2.1:free,cohere/north-mini-code:free")
-    assert [p.model for p in _configured_chat_providers()] == ["cohere/north-mini-code:free"]
+    monkeypatch.setattr(ai_adapter.settings, "openrouter_models", "openrouter/free,poolside/laguna-s-2.1:free,google/gemma-4-31b-it:free")
+    assert [p.model for p in _configured_chat_providers()] == ["google/gemma-4-31b-it:free"]
 
 
 def test_router_falls_back_when_first_model_returns_invalid_output(monkeypatch):

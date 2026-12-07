@@ -92,18 +92,17 @@ def _normalize_plan(value: dict[str, Any], idea: str) -> ContentPlan:
 
 
 FREE_OPENROUTER_CHAT_MODELS = frozenset({
-    "apodex/apodex-1.1-mini:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "liquid/lfm-3-1.7b:free",
     "baidu/ernie-5.5-flash-preview:free",
-    "nvidia/nemotron-3.5-lightning:free",
-    "nvidia/nemotron-3.5-super-vl:free",
-    "cohere/north-mini-code:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "google/gemma-4-26b-a4b-it:free",
     "google/gemma-4-31b-it:free",
-    "nvidia/nemotron-3-super-120b-a12b:free",
+    "liquid/lfm-3-1.7b:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "particle-ai/particle-1:free",
+    "recursive/flint-v1.1:free",
+    "scaledown/toolcall:free",
     # dots-studio/dots-3-note-preview:free was sunset on 2026-09-30 and is excluded.
 })
 

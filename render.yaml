@@ -168,7 +168,7 @@ services:
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: GEMINI_FREE_TIER_ENABLED
-        value: "false"
+        value: "true"
       - key: MISTRAL_API_KEY
         sync: false
       - key: MISTRAL_BASE_URL
@@ -182,7 +182,7 @@ services:
       - key: COHERE_BASE_URL
         value: https://api.cohere.ai/compatibility/v1
       - key: COHERE_MODEL
-        value: command-r-08-2024
+        value: command-a-03-2025
       - key: COHERE_FREE_TIER_ENABLED
         value: "true"
       - key: NVIDIA_API_KEY

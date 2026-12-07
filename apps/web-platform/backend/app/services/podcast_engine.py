@@ -39,9 +39,99 @@ PODCAST_TEMPLATES = {
     }
 }
 
-def generate_burmese_duo_podcast(topic: str, synopsis: str, template_key: str = "cinema_deep_dive") -> Dict[str, Any]:
+def _speaker_profile(raw_speaker: Any, turn_idx: int) -> Dict[str, str]:
+    label = str(raw_speaker or "").strip().lower()
+    if any(token in label for token in ("မမေ", "ma may", "host_b", "host b", "nilar")):
+        return HOST_B
+    if any(token in label for token in ("ကိုသူရ", "ko thura", "host_a", "host a", "thiha")):
+        return HOST_A
+    return HOST_A if turn_idx % 2 == 1 else HOST_B
+
+
+def _format_timestamp(start_sec: int, end_sec: int) -> str:
+    return f"{start_sec // 60:02d}:{start_sec % 60:02d} - {end_sec // 60:02d}:{end_sec % 60:02d}"
+
+
+def generate_burmese_duo_podcast(
+    topic: str,
+    synopsis: str,
+    template_key: str = "cinema_deep_dive",
+    brain_soul_prefix: str = "",
+) -> Dict[str, Any]:
     template = PODCAST_TEMPLATES.get(template_key, PODCAST_TEMPLATES["cinema_deep_dive"])
-    
+    clean_topic = (topic or "Untitled Topic").strip()
+    clean_synopsis = (synopsis or "").strip()
+
+    ai_provider: str | None = None
+    ai_dialogues: List[Dict[str, Any]] = []
+    parsed: Dict[str, Any] | None = None
+    try:
+        from .ai_adapter import generate_structured_json
+
+        system_prompt = (
+            f"{brain_soul_prefix}"
+            "You write natural, engaging Burmese two-host podcast scripts between "
+            f"{HOST_A['name']} ({HOST_A['role']}) and {HOST_B['name']} ({HOST_B['role']}). "
+            f"Style theme: {template['title']}. "
+            "Respond ONLY with valid JSON: "
+            '{"estimated_duration_seconds": 120, "dialogues": ['
+            '{"speaker": "ကိုသူရ (Ko Thura) or မမေ (Ma May)", "burmese_text": "...", "cue": "..."}'
+            "]} "
+            "Write 5 to 8 conversational turns tailored directly to the given topic and synopsis."
+        )
+        user_prompt = (
+            f"Topic: {clean_topic}\n"
+            f"Template Opening Theme: {template['intro_hook']}\n"
+            f"Synopsis / Notes: {clean_synopsis[:2500] if clean_synopsis else clean_topic}"
+        )
+        parsed, provider = generate_structured_json(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            task="podcast_duo",
+            temperature=0.65,
+            max_tokens=1800,
+        )
+        if isinstance(parsed, dict) and isinstance(parsed.get("dialogues"), list):
+            raw_turns = [t for t in parsed["dialogues"] if isinstance(t, dict) and str(t.get("burmese_text") or "").strip()]
+            if len(raw_turns) >= 3:
+                cur_sec = 0
+                step_sec = 20
+                for idx, item in enumerate(raw_turns[:10], start=1):
+                    host = _speaker_profile(item.get("speaker"), idx)
+                    text = str(item["burmese_text"]).strip()
+                    cue = str(item.get("cue") or f"Natural conversational delivery ({host['tone']})").strip()
+                    end_sec = cur_sec + step_sec
+                    timestamp = str(item.get("timestamp") or "").strip() or _format_timestamp(cur_sec, end_sec)
+                    ai_dialogues.append({
+                        "turn": idx,
+                        "speaker": host["name"],
+                        "voice_id": host["voice_id"],
+                        "timestamp": timestamp,
+                        "burmese_text": text,
+                        "cue": cue,
+                    })
+                    cur_sec = end_sec
+                ai_provider = provider
+    except Exception:
+        ai_dialogues = []
+
+    if ai_dialogues:
+        est_raw = parsed.get("estimated_duration_seconds") if isinstance(parsed, dict) else None
+        total_est_seconds = int(est_raw) if isinstance(est_raw, (int, float)) and est_raw >= 30 else len(ai_dialogues) * 20
+        return {
+            "status": "success",
+            "topic": clean_topic,
+            "template": template["title"],
+            "bgm_preset": template["bgm_preset"],
+            "hosts": [HOST_A, HOST_B],
+            "total_dialogue_turns": len(ai_dialogues),
+            "estimated_duration": f"{total_est_seconds // 60}m {total_est_seconds % 60}s",
+            "ai_provider": ai_provider,
+            "dialogues": ai_dialogues,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }
+
+    synopsis_snippet = clean_synopsis[:60] if clean_synopsis else clean_topic
     dialogues: List[Dict[str, Any]] = [
         {
             "turn": 1,
@@ -56,7 +146,7 @@ def generate_burmese_duo_podcast(topic: str, synopsis: str, template_key: str = 
             "speaker": HOST_B["name"],
             "voice_id": HOST_B["voice_id"],
             "timestamp": "00:16 - 00:35",
-            "burmese_text": f"ဟုတ်ကဲ့ပါ ကိုသူရရေ။ အခု ဆွေးနွေးမယ့် '{topic}' ဆိုတဲ့ အကြောင်းအရာက အပြင်မှာ တကယ်ပဲ စိတ်ဝင်စားစရာ ကောင်းတာနော်။ အထူးသဖြင့် {synopsis[:60]}... ဆိုတဲ့ အချက်က ပရိသတ်တွေကို အတော်လေး ဆွဲဆောင်သွားစေတာပါ။",
+            "burmese_text": f"ဟုတ်ကဲ့ပါ ကိုသူရရေ။ အခု ဆွေးနွေးမယ့် '{clean_topic}' ဆိုတဲ့ အကြောင်းအရာက အပြင်မှာ တကယ်ပဲ စိတ်ဝင်စားစရာ ကောင်းတာနော်။ အထူးသဖြင့် {synopsis_snippet}... ဆိုတဲ့ အချက်က ပရိသတ်တွေကို အတော်လေး ဆွဲဆောင်သွားစေတာပါ။",
             "cue": "Enthusiastic tone, smiling voice",
         },
         {
@@ -88,12 +178,13 @@ def generate_burmese_duo_podcast(topic: str, synopsis: str, template_key: str = 
     total_est_seconds = 105
     return {
         "status": "success",
-        "topic": topic,
+        "topic": clean_topic,
         "template": template["title"],
         "bgm_preset": template["bgm_preset"],
         "hosts": [HOST_A, HOST_B],
         "total_dialogue_turns": len(dialogues),
         "estimated_duration": f"{total_est_seconds // 60}m {total_est_seconds % 60}s",
+        "ai_provider": "template_fallback",
         "dialogues": dialogues,
         "created_at": datetime.datetime.utcnow().isoformat(),
     }

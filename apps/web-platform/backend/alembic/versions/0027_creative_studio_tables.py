@@ -166,7 +166,22 @@ def upgrade() -> None:
 
     if bind.dialect.name == "postgresql":
         for tbl in TABLES:
-            op.execute(sa.text(f'REVOKE ALL ON TABLE public."{tbl}" FROM anon, authenticated'))
+            op.execute(
+                sa.text(
+                    f"""
+                    DO $$
+                    BEGIN
+                        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                            EXECUTE 'REVOKE ALL ON TABLE public."{tbl}" FROM anon';
+                        END IF;
+                        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                            EXECUTE 'REVOKE ALL ON TABLE public."{tbl}" FROM authenticated';
+                        END IF;
+                    END
+                    $$;
+                    """
+                )
+            )
             op.execute(sa.text(f'ALTER TABLE public."{tbl}" ENABLE ROW LEVEL SECURITY'))
 
 
