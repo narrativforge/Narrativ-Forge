@@ -134,6 +134,7 @@ def analyze_reference_video(
         file_url=payload.file_url,
         duration_seconds=payload.duration_seconds,
         user_notes=payload.user_notes,
+        soul_prefix=build_brain_soul_prompt_prefix(db, max_chars=1200),
     )
 
     ref = ReferenceVideo(

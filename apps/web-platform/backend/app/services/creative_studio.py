@@ -24,6 +24,7 @@ class CreativeStudioService:
         file_url: str,
         duration_seconds: float = 60.0,
         user_notes: Optional[str] = None,
+        soul_prefix: str = "",
     ) -> Dict[str, Any]:
         """
         Module 1: Reference Intelligence
@@ -46,6 +47,7 @@ class CreativeStudioService:
 
         parsed, _provider = generate_structured_json(
             system_prompt=(
+                f"{soul_prefix}"
                 "You are a film cinematography analyst. Extract style, color, pacing, and story profile. "
                 "Respond ONLY with valid JSON: "
                 "{\"style_tags\":[\"...\"],\"dominant_mood\":\"...\",\"lighting_style\":\"...\","

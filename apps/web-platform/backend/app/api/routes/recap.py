@@ -4,13 +4,16 @@ import logging
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from ...db import get_db
 from ...services.recap_engine import (
     RECAP_TEMPLATES,
     generate_burmese_recap_script,
     simulate_auto_video_edit,
 )
 from ..dependencies import get_current_membership
+from .brain_soul import build_brain_soul_prompt_prefix
 
 logger = logging.getLogger("narrativ.api.recap")
 
@@ -41,7 +44,10 @@ async def get_recap_templates() -> Dict[str, Any]:
 
 
 @router.post("/generate-script")
-async def api_generate_script(payload: GenerateScriptRequest) -> Dict[str, Any]:
+async def api_generate_script(
+    payload: GenerateScriptRequest,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
     """
     Generate scene-by-scene Burmese movie recap narration script with timestamps.
     """
@@ -51,6 +57,7 @@ async def api_generate_script(payload: GenerateScriptRequest) -> Dict[str, Any]:
             synopsis=payload.synopsis or "",
             template_id=payload.template_id,
             duration_seconds=payload.duration_seconds,
+            soul_prefix=build_brain_soul_prompt_prefix(db, max_chars=1200),
         )
         return result
     except Exception as exc:

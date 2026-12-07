@@ -15,6 +15,7 @@ from ...services.manga_engine import (
     MANGA_SFX_CATALOG,
 )
 from ..dependencies import get_current_membership, require_roles
+from .brain_soul import build_brain_soul_prompt_prefix
 
 # Manga prompts and generated audio are workspace content.  Keep even the
 # catalogue endpoints behind a membership check so this private studio cannot
@@ -109,6 +110,7 @@ def generate_manga_storyboard(
         anime_style_prompt=payload.anime_style_prompt,
         character_names=payload.characters,
         character_lora_tags=lora_map if lora_map else None,
+        soul_prefix=build_brain_soul_prompt_prefix(db, max_chars=1200),
     )
     return page
 

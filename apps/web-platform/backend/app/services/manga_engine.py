@@ -166,6 +166,7 @@ class MangaEngine:
         anime_style_prompt: str = "anime style, makoto shinkai aesthetic, high contrast manga inks, crisp lineart",
         character_names: Optional[List[str]] = None,
         character_lora_tags: Optional[Dict[str, str]] = None,
+        soul_prefix: str = "",
     ) -> Dict[str, Any]:
         """Generate panel breakdown, visual prompts, and speech bubble layouts for a story scene."""
         characters = character_names or ["Protagonist", "Rival"]
@@ -175,6 +176,7 @@ class MangaEngine:
         ai_panels: list[dict[str, Any]] = []
         parsed_ai, ai_provider = generate_structured_json(
             system_prompt=(
+                f"{soul_prefix}"
                 f"You are an anime manga storyboard writer. Break this story into exactly {panel_target} manga panels. "
                 "Respond ONLY with valid JSON: "
                 "{\"panels\":[{\"title\":\"...\",\"visual_prompt\":\"concise English anime artwork scene description\","

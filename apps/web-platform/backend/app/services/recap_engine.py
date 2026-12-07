@@ -57,6 +57,7 @@ def generate_burmese_recap_script(
     synopsis: str,
     template_id: str = "thriller_suspense",
     duration_seconds: int = 90,
+    soul_prefix: str = "",
 ) -> Dict[str, Any]:
     """
     Generate scene-by-scene Burmese movie recap narration script with timestamps.
@@ -71,6 +72,7 @@ def generate_burmese_recap_script(
     ai_scenes_raw: list[dict[str, Any]] = []
     parsed, provider = generate_structured_json(
         system_prompt=(
+            f"{soul_prefix}"
             "You are a popular Burmese movie recap narrator (YouTube/TikTok storyteller). "
             "Write a gripping, natural Burmese movie recap script tailored to the movie title and synopsis provided. "
             f"Create {num_scenes} chronological scenes matching tone '{tpl['tone']}'. "

@@ -1,7 +1,7 @@
 import html
 from pathlib import Path
 from datetime import date, datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import update
 from pydantic import BaseModel, Field
@@ -80,8 +80,20 @@ def validate_structure(db: Session, series_id: str, season_id: str | None, organ
             raise HTTPException(status_code=400, detail="Season does not belong to this series")
 
 @router.get("")
-def list_episodes(membership=Depends(get_current_membership), db: Session = Depends(get_db)):
-    return db.query(Episode).filter(Episode.organization_id == membership.organization_id).order_by(Episode.created_at.desc()).all()
+def list_episodes(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    membership=Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(Episode)
+        .filter(Episode.organization_id == membership.organization_id)
+        .order_by(Episode.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
 @router.post("", status_code=201)
 def create_episode(payload: EpisodeCreate, membership=Depends(get_current_membership), _: dict = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):

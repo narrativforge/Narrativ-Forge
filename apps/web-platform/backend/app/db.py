@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import create_engine, event, make_url
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
@@ -18,15 +20,37 @@ def _set_sqlite_foreign_keys(dbapi_connection, _connection_record):
     cursor.close()
 
 
+def _set_postgres_statement_timeout(dbapi_connection, _connection_record):
+    try:
+        timeout_ms = max(1000, int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "15000")))
+        cursor = dbapi_connection.cursor()
+        cursor.execute(f"SET statement_timeout = {timeout_ms}")
+        cursor.close()
+    except Exception:
+        pass
+
+
 def create_database_engine(database_url: str) -> Engine:
     url = normalize_database_url(database_url)
     is_sqlite = url.get_backend_name() == "sqlite"
+    if is_sqlite:
+        engine = create_engine(
+            url,
+            connect_args={"check_same_thread": False},
+        )
+        event.listen(engine, "connect", _set_sqlite_foreign_keys)
+        return engine
+
     engine = create_engine(
         url,
-        connect_args={"check_same_thread": False} if is_sqlite else {},
+        connect_args={"connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10"))},
+        pool_pre_ping=True,
+        pool_recycle=int(os.getenv("DB_POOL_RECYCLE_SECONDS", "300")),
+        pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        pool_timeout=int(os.getenv("DB_POOL_TIMEOUT", "15")),
     )
-    if is_sqlite:
-        event.listen(engine, "connect", _set_sqlite_foreign_keys)
+    event.listen(engine, "connect", _set_postgres_statement_timeout)
     return engine
 
 
