@@ -38,7 +38,7 @@ jobs:
             --output artifacts/openrouter-free-model-evidence.json
       - name: Upload redacted evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openrouter-free-model-evidence
           path: artifacts/openrouter-free-model-evidence.json
