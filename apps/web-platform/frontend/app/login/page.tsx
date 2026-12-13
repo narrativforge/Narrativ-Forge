@@ -90,7 +90,7 @@ export default function LoginPage() {
   }
 
   return <main className="login">
-    <form className="login-card" onSubmit={submit}>
+      <form method="post" className="login-card" onSubmit={submit}>
       <div className="brand-mark">NF</div>
       <div className="eyebrow">NARRATIV FORGE</div>
       <h1>Production workspace</h1>
