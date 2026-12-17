@@ -151,7 +151,7 @@ jobs:
 
       - name: Upload Windows local runtime evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-local-runtime-evidence
           path: ${{ runner.temp }}/windows-local-runtime-evidence/

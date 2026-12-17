@@ -74,7 +74,7 @@ jobs:
         run: PYTHONPATH=. pytest -m "unit or security" -vv --junitxml=/tmp/backend-unit-security.xml
       - name: Upload backend unit/security test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-unit-security-test-report
           path: /tmp/backend-unit-security.xml
@@ -153,7 +153,7 @@ jobs:
         run: PYTHONPATH=. pytest -m integration -vv --junitxml=/tmp/backend-integration.xml
       - name: Upload backend integration test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-integration-test-report
           path: /tmp/backend-integration.xml
