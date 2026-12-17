@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: apps/web-platform/cloudflare/whisper-worker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate deployment credentials without printing values
         env:
