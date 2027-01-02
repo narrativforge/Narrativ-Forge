@@ -85,7 +85,7 @@ def _terminate_and_collect(
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
-            pass
+            logger.debug("Suppressed non-critical exception", exc_info=True)
 
         deadline = time.monotonic() + grace_seconds
         while _posix_process_group_exists(process.pid) and time.monotonic() < deadline:
@@ -96,7 +96,7 @@ def _terminate_and_collect(
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
-                pass
+                logger.debug("Suppressed non-critical exception", exc_info=True)
     else:
         try:
             process.send_signal(signal.CTRL_BREAK_EVENT)
@@ -107,7 +107,7 @@ def _terminate_and_collect(
         try:
             process.wait(timeout=grace_seconds)
         except subprocess.TimeoutExpired:
-            pass
+            logger.debug("Suppressed non-critical exception", exc_info=True)
         _send_windows_tree_signal(process.pid, force=True)
         if process.poll() is None:
             try:

@@ -77,7 +77,7 @@ class CreativeStudioService:
             try:
                 bpm = max(60, min(190, int(parsed.get("detected_bpm") or bpm)))
             except (TypeError, ValueError):
-                pass
+                logger.debug("Suppressed non-critical exception", exc_info=True)
 
         camera_movement = {
             "tracking_shots_percent": 35,

@@ -341,7 +341,7 @@ class RoutedAIAdapter:
                     from .ai_usage_tracker import record_ai_usage
                     record_ai_usage(_provider_family(spec.name), task="script", success=True)
                 except Exception:
-                    pass
+                    logger.debug("Suppressed non-critical exception", exc_info=True)
                 logger.info("AI content plan generated", extra={"provider": spec.name, "attempts": attempts})
                 return value
             except Exception as exc:
@@ -352,7 +352,7 @@ class RoutedAIAdapter:
                     from .ai_usage_tracker import record_ai_usage
                     record_ai_usage(family, task="script", success=False, error=str(status or exc))
                 except Exception:
-                    pass
+                    logger.debug("Suppressed non-critical exception", exc_info=True)
 
                 # Authentication failures and 429s usually apply to the whole key/account.
                 # Skip other models on that provider before trying the next provider.
@@ -542,7 +542,7 @@ def generate_structured_json(
                 from .ai_usage_tracker import record_ai_usage
                 record_ai_usage(_provider_family(provider.name), task=task, success=True)
             except Exception:
-                pass
+                logger.debug("Suppressed non-critical exception", exc_info=True)
             return result, provider.name
         except Exception as exc:
             status = _http_status(exc)
@@ -552,7 +552,7 @@ def generate_structured_json(
                 from .ai_usage_tracker import record_ai_usage
                 record_ai_usage(family, task=task, success=False, error=str(status or exc))
             except Exception:
-                pass
+                logger.debug("Suppressed non-critical exception", exc_info=True)
             if status in {401, 403, 429}:
                 index += 1
                 while index < len(ordered) and _provider_family(ordered[index].name) == family:

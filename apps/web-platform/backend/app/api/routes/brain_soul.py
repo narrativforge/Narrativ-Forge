@@ -96,7 +96,7 @@ def build_brain_soul_prompt_prefix(db: Session | None, max_chars: int = 1200) ->
                 f"{latest.synthesis_text.strip()[:450]}"
             )
     except Exception:
-        pass
+        logger.debug("Suppressed non-critical exception", exc_info=True)
     if not parts:
         return ""
     return ("\n\n".join(parts))[:max_chars] + "\n\n"
@@ -386,7 +386,7 @@ def soul_status(
             latest_at = latest.created_at.isoformat()
         tables_ready = True
     except Exception:
-        pass
+        logger.debug("Suppressed non-critical exception", exc_info=True)
 
     return {
         "tables_ready": tables_ready,
