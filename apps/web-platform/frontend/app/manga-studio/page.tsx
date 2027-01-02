@@ -110,7 +110,6 @@ export default function MangaStudioPage() {
         title: "1. Ki (起 - Introduction)",
         visual_prompt: "Dawn breaks over futuristic Bagan temples, mist rising, anime style, 8k crisp lineart",
         aspect_ratio: "4:3",
-        image_url: "https://image.pollinations.ai/prompt/Dawn%20breaks%20over%20futuristic%20Bagan%20temples%2C%20mist%20rising%2C%20anime%20style%2C%208k%20crisp%20lineart%2C%20cinematic%20still%2C%20masterpiece?width=720&height=1280&model=flux&nologo=true",
         bubbles: [{ id: "b1", text: "The ancient seal is awakening...", speaker: "Shinji", bubble_type: "speech", x_percent: 25, y_percent: 20 }],
         sfx: { japanese: "ドドド", burmese: "ဒုတ်ဒုတ်ဒုတ်", meaning: "Approaching danger" },
         camera_cue: { action: "pan_right", duration_seconds: 3.0, zoom_scale: 1.05 }
@@ -120,7 +119,6 @@ export default function MangaStudioPage() {
         title: "2. Shō (承 - Development)",
         visual_prompt: "Giant mech eye glows with neon cyan energy, anime lineart, high contrast",
         aspect_ratio: "4:3",
-        image_url: "https://image.pollinations.ai/prompt/Giant%20mech%20eye%20glows%20with%20neon%20cyan%20energy%2C%20anime%20lineart%2C%20high%20contrast%2C%20masterpiece?width=720&height=1280&model=flux&nologo=true",
         bubbles: [{ id: "b2", text: "Core synchronization at 94%!", speaker: "Sakura", bubble_type: "speech", x_percent: 60, y_percent: 25 }],
         sfx: { japanese: "シュッ", burmese: "ဖျတ်ခနဲ", meaning: "Swift dash" },
         camera_cue: { action: "slow_pan_left", duration_seconds: 3.0, zoom_scale: 1.1 }
@@ -130,7 +128,6 @@ export default function MangaStudioPage() {
         title: "3. Ten (転 - The Twist)",
         visual_prompt: "Shadow beast emerges from dimensional tear, speed lines, dramatic shadows",
         aspect_ratio: "4:3",
-        image_url: "https://image.pollinations.ai/prompt/Shadow%20beast%20emerges%20from%20dimensional%20tear%2C%20speed%20lines%2C%20dramatic%20shadows%2C%20anime%20masterpiece?width=720&height=1280&model=flux&nologo=true",
         bubbles: [{ id: "b3", text: "LOOK OUT BEHIND YOU!!", speaker: "Shinji", bubble_type: "shout", x_percent: 40, y_percent: 30 }],
         sfx: { japanese: "バーン", burmese: "ဒုန်း!", meaning: "Loud impact" },
         camera_cue: { action: "zoom_in", duration_seconds: 3.0, zoom_scale: 1.25 }
@@ -140,7 +137,6 @@ export default function MangaStudioPage() {
         title: "4. Ketsu (結 - Punchline)",
         visual_prompt: "Twin solar katanas ignite with gold flame, heroic stance, cinematic masterpiece",
         aspect_ratio: "4:3",
-        image_url: "https://image.pollinations.ai/prompt/Twin%20solar%20katanas%20ignite%20with%20gold%20flame%2C%20heroic%20stance%2C%20cinematic%20masterpiece?width=720&height=1280&model=flux&nologo=true",
         bubbles: [{ id: "b4", text: "Solar Drive... Full Release!", speaker: "Shinji", bubble_type: "shout", x_percent: 35, y_percent: 25 }],
         sfx: { japanese: "ゴゴゴ", burmese: "ဝေါင်းဝေါင်း", meaning: "Rising tension" },
         camera_cue: { action: "vertical_scroll_down", duration_seconds: 3.0, zoom_scale: 1.15 }
@@ -151,6 +147,7 @@ export default function MangaStudioPage() {
   const [motionComicExported, setMotionComicExported] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [exportTimeline, setExportTimeline] = useState<any | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -491,10 +488,13 @@ export default function MangaStudioPage() {
                     boxShadow: "inset 0 0 20px rgba(0,0,0,0.6)",
                   }}
                 >
-                  {panel.image_url ? (
+                  {panel.image_url && !failedImages[panel.panel_index] ? (
                     <img
                       src={panel.image_url}
                       alt={panel.visual_prompt}
+                      onError={() =>
+                        setFailedImages((prev) => ({ ...prev, [panel.panel_index]: true }))
+                      }
                       style={{
                         width: "100%",
                         height: "100%",
