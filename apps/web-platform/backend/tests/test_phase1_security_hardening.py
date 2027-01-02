@@ -38,7 +38,7 @@ def test_google_oauth_nonce_cookie_is_short_lived_and_callback_scoped(monkeypatc
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
     assert "secure" in cookie
-    assert "samesite=lax" in cookie
+    assert "samesite=none" in cookie
     assert "max-age=600" in cookie
     assert "path=/api/v1/drive/google/callback" in cookie
 

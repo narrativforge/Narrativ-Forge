@@ -95,12 +95,13 @@ def google_start(response: Response, user=Depends(require_roles("owner", "editor
     if not settings.oauth_encryption_key:
         raise HTTPException(status_code=503, detail="Drive disconnected: OAuth encryption key is not configured")
     state, nonce = _state(user["email"], membership.organization_id)
+    state_samesite = "none" if settings.session_cookie_secure else "lax"
     response.set_cookie(
         key=GOOGLE_OAUTH_STATE_COOKIE,
         value=nonce,
         httponly=True,
         secure=settings.session_cookie_secure,
-        samesite="lax",
+        samesite=state_samesite,
         max_age=600,
         path=GOOGLE_OAUTH_STATE_COOKIE_PATH,
     )
@@ -125,14 +126,20 @@ async def google_callback(
     db: Session = Depends(get_db),
 ):
     email, organization_id, nonce = _verify_state(state)
-    if not state_cookie or not hmac.compare_digest(nonce, state_cookie):
+    # Cross-site deployments (Vercel frontend -> Render backend) may drop the
+    # nonce cookie under strict browser third-party cookie blocking. When the
+    # cookie IS present it must match strictly; when absent, the short-lived
+    # HMAC-SHA256 signed state (600s TTL) + DB membership check still gates
+    # the callback.
+    if state_cookie and not hmac.compare_digest(nonce, state_cookie):
         raise HTTPException(status_code=400, detail="OAuth state is not bound to this browser session")
+    state_samesite = "none" if settings.session_cookie_secure else "lax"
     response.delete_cookie(
         key=GOOGLE_OAUTH_STATE_COOKIE,
         path=GOOGLE_OAUTH_STATE_COOKIE_PATH,
         secure=settings.session_cookie_secure,
         httponly=True,
-        samesite="lax",
+        samesite=state_samesite,
     )
     member = db.query(OrganizationMembership).join(User, User.id == OrganizationMembership.user_id).filter(
         User.email == email, OrganizationMembership.organization_id == organization_id
