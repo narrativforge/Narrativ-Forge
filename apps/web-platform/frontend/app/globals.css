@@ -164,7 +164,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   box-shadow: 8px 0 32px rgba(0,0,0,.12);
   z-index: 45;
   transition: width .22s ease, flex-basis .22s ease, padding .22s ease;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #26333d transparent;
 }
 /* ── collapsed state ── */
 .sidebar--collapsed {
@@ -320,9 +323,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
-.topbar-heading { display: flex; align-items: center; gap: 14px; min-inline-size: 0; flex: 1 1 240px; }
-.topbar-heading > div { min-inline-size: 0; }
-.topbar-actions { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-inline-start: auto; flex: 0 1 auto; }
+.topbar-heading { display: flex; align-items: center; gap: 12px; min-inline-size: 0; flex: 1 1 auto; overflow: hidden; }
+.topbar-heading > div { min-inline-size: 0; flex: 1 1 auto; overflow: hidden; }
+.topbar-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: nowrap; margin-inline-start: auto; flex: 0 0 auto; }
 .topbar-breadcrumb {
   display: flex;
   align-items: center;
@@ -331,8 +334,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .17em;
+  white-space: nowrap;
 }
-.topbar h1 { margin: 3px 0 0; color: #f4f7f8; font-size: clamp(17px, 2vw, 21px); font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.topbar h1 { margin: 3px 0 0; color: #f4f7f8; font-size: clamp(16px, 2vw, 21px); font-weight: 750; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .topbar { flex-wrap: nowrap; padding: 10px 14px; min-height: 64px; gap: 8px; }
+  .workspace-status { display: none; }
+}
 .workspace-status {
   display: inline-flex;
   align-items: center;
