@@ -421,13 +421,25 @@ def teach_soul_rule(
     ).strip() or payload.text.strip()
 
     explicit_key = (payload.key or "").strip()
-    kv_match = _re.match(r"^([A-Za-z0-9_.\-]+(?: +[A-Za-z0-9_.\-]+)*)\s*[=:]\s*(.+)$", cleaned)
-    if kv_match and len(kv_match.group(1)) > 40:
-        kv_match = None
+    kv_match = None
+    sep_idx = -1
+    for idx, ch in enumerate(cleaned):
+        if ch in ("=", ":"):
+            sep_idx = idx
+            break
+    if 2 <= sep_idx <= 40:
+        candidate_key = cleaned[:sep_idx].strip()
+        candidate_val = cleaned[sep_idx + 1:].strip()
+        if (
+            2 <= len(candidate_key) <= 40
+            and candidate_val
+            and all(c.isalnum() or c in "_.- " for c in candidate_key)
+        ):
+            kv_match = (candidate_key, candidate_val)
     if explicit_key:
-        raw_key, value = explicit_key, (kv_match.group(2).strip() if kv_match else cleaned)
+        raw_key, value = explicit_key, (kv_match[1] if kv_match else cleaned)
     elif kv_match:
-        raw_key, value = kv_match.group(1).strip(), kv_match.group(2).strip()
+        raw_key, value = kv_match[0], kv_match[1]
     else:
         raw_key, value = f"taught_rule_{_uuid4().hex[:6]}", cleaned
 
