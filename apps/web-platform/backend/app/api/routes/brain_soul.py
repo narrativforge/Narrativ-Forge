@@ -421,7 +421,9 @@ def teach_soul_rule(
     ).strip() or payload.text.strip()
 
     explicit_key = (payload.key or "").strip()
-    kv_match = _re.match(r"^([A-Za-z0-9_.\- ]{2,40})\s*(?:=|:)\s*(.+)$", cleaned)
+    kv_match = _re.match(r"^([A-Za-z0-9_.\-]+(?: +[A-Za-z0-9_.\-]+)*)\s*[=:]\s*(.+)$", cleaned)
+    if kv_match and len(kv_match.group(1)) > 40:
+        kv_match = None
     if explicit_key:
         raw_key, value = explicit_key, (kv_match.group(2).strip() if kv_match else cleaned)
     elif kv_match:

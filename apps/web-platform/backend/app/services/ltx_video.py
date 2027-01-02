@@ -113,7 +113,8 @@ class LTXVideoService:
             LTXVideoResult with video_url pointing to the Gradio Space file.
         """
         session_hash = f"narrativ_{uuid.uuid4().hex[:12]}"
-        logger.info("[LTX] Queuing text_to_video | prompt=%s... | session=%s", prompt[:60], session_hash)
+        safe_prompt = prompt.replace("\r", " ").replace("\n", " ")[:60]
+        logger.info("[LTX] Queuing text_to_video | prompt=%s... | session=%s", safe_prompt, session_hash)
 
         event_id = await self._queue_job(
             session_hash=session_hash,

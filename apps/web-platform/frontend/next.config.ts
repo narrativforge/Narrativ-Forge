@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
   },
   async headers() {
+    const allowLocalHttp = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_E2E_AUTH_MODE === "true";
+    const connectSrc = allowLocalHttp
+      ? "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"
+      : "connect-src 'self' https: wss:";
+    const mediaSrc = allowLocalHttp
+      ? "media-src 'self' blob: https: http://localhost:* http://127.0.0.1:*"
+      : "media-src 'self' blob: https:";
     return [
       {
         source: "/(.*)",
@@ -21,7 +28,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Content-Security-Policy", value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:" },
+          { key: "Content-Security-Policy", value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; ${connectSrc}; ${mediaSrc}; frame-src 'self' https:; worker-src 'self' blob:` },
         ],
       },
     ];

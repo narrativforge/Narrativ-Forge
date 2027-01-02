@@ -62,7 +62,9 @@ def generate_burmese_recap_script(
     """
     Generate scene-by-scene Burmese movie recap narration script with timestamps.
     """
-    logger.info("Generating Burmese movie recap script for: %s (Template: %s)", title, template_id)
+    safe_title = title.replace("\r", " ").replace("\n", " ")[:200]
+    safe_template = template_id.replace("\r", " ").replace("\n", " ")[:64]
+    logger.info("Generating Burmese movie recap script for: %s (Template: %s)", safe_title, safe_template)
 
     num_scenes = max(5, min(10, duration_seconds // 12))
     tpl = next((t for t in RECAP_TEMPLATES if t["id"] == template_id), RECAP_TEMPLATES[0])

@@ -666,12 +666,21 @@ class SupabaseStorageProvider:
     name = "supabase"
 
     def __init__(self):
+        from urllib.parse import urlparse
+        import re as _re
+
         self.url = settings.supabase_url.rstrip("/")
         self.key = settings.supabase_service_role_key
         self.bucket = settings.supabase_storage_bucket
         self.signed_url_expiry_seconds = settings.supabase_signed_url_expiry_seconds
         if not self.url or not self.key or not self.bucket:
             raise StorageError("Supabase Storage is not configured")
+        parsed = urlparse(self.url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise StorageError("Supabase Storage URL must be a valid HTTPS origin without credentials")
+        if not _re.fullmatch(r"[A-Za-z0-9._-]{1,128}", self.bucket):
+            raise StorageError("Invalid Supabase Storage bucket name")
+        self.origin = f"https://{parsed.hostname}" + (f":{parsed.port}" if parsed.port else "")
         self.headers = {
             "apikey": self.key,
             "Authorization": f"Bearer {self.key}",
@@ -679,14 +688,32 @@ class SupabaseStorageProvider:
         self.multipart_root = Path(settings.upload_dir) / ".supabase-multipart"
         self.multipart_root.mkdir(parents=True, exist_ok=True)
 
+    def _validated_origin(self) -> tuple[str, str]:
+        from urllib.parse import urlparse
+        import re as _re
+
+        parsed = urlparse((self.url or "").rstrip("/"))
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise StorageError("Supabase Storage URL must be a valid HTTPS origin without credentials")
+        if not _re.fullmatch(r"[A-Za-z0-9._-]{1,128}", self.bucket or ""):
+            raise StorageError("Invalid Supabase Storage bucket name")
+        origin = f"https://{parsed.hostname}" + (f":{parsed.port}" if parsed.port else "")
+        return origin, self.bucket
+
     def _url(self, action: str, object_key: str = "") -> str:
         from urllib.parse import quote
 
-        path = quote(_safe_object_key(object_key), safe="/") if object_key else ""
+        origin, bucket = self._validated_origin()
+        safe_action = ""
         if action:
-            base = f"{self.url}/storage/v1/object/{action}/{self.bucket}"
+            if action not in {"sign", "public", "authenticated", "list", "info", "copy", "move"}:
+                raise StorageError(f"Invalid Supabase Storage action: {action}")
+            safe_action = action
+        path = quote(_safe_object_key(object_key), safe="/") if object_key else ""
+        if safe_action:
+            base = f"{origin}/storage/v1/object/{safe_action}/{bucket}"
         else:
-            base = f"{self.url}/storage/v1/object/{self.bucket}"
+            base = f"{origin}/storage/v1/object/{bucket}"
         return f"{base}/{path}" if path else base
 
     def upload_file(self, source: Path, object_key: str, content_type: str) -> StoredObject:
@@ -724,8 +751,9 @@ class SupabaseStorageProvider:
     def delete(self, object_key: str) -> None:
         key = _safe_object_key(object_key)
         try:
+            origin, bucket = self._validated_origin()
             response = requests.delete(
-                f"{self.url}/storage/v1/object/{self.bucket}",
+                f"{origin}/storage/v1/object/{bucket}",
                 headers={**self.headers, "Content-Type": "application/json"},
                 json={"prefixes": [key]},
                 timeout=60,

@@ -32,6 +32,22 @@ import {
   VolumeX,
 } from "lucide-react";
 
+function sanitizeMediaUrl(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "blob:") {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 interface VideoClipItem {
   id: string;
   title: string;
@@ -848,8 +864,8 @@ export default function VideoComposerPage() {
                   {/* Real HTML5 Video Element */}
                   <video
                     ref={videoRef}
-                    key={activeClip?.source_url}
-                    src={activeClip?.source_url}
+                    key={sanitizeMediaUrl(activeClip?.source_url)}
+                    src={sanitizeMediaUrl(activeClip?.source_url)}
                     playsInline
                     loop
                     muted={isMuted}

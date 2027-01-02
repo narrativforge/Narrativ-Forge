@@ -128,7 +128,7 @@ def generate_burmese_duo_podcast(
             "estimated_duration": f"{total_est_seconds // 60}m {total_est_seconds % 60}s",
             "ai_provider": ai_provider,
             "dialogues": ai_dialogues,
-            "created_at": datetime.datetime.utcnow().isoformat(),
+            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }
 
     synopsis_snippet = clean_synopsis[:60] if clean_synopsis else clean_topic
@@ -186,5 +186,5 @@ def generate_burmese_duo_podcast(
         "estimated_duration": f"{total_est_seconds // 60}m {total_est_seconds % 60}s",
         "ai_provider": "template_fallback",
         "dialogues": dialogues,
-        "created_at": datetime.datetime.utcnow().isoformat(),
+        "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }

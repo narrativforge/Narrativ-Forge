@@ -203,9 +203,16 @@ class KlingVideoService:
         )
 
     async def _fetch_task(self, task_id: str) -> KlingVideoResult:
+        import re
+        from urllib.parse import quote
+
+        clean_task_id = (task_id or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", clean_task_id):
+            raise KlingError("Invalid Kling task_id format")
+        safe_task_id = quote(clean_task_id, safe="")
         async with httpx.AsyncClient(timeout=20) as client:
             resp = await client.get(
-                f"{self._base_url}/v1/videos/text2video/{task_id}",
+                f"{self._base_url}/v1/videos/text2video/{safe_task_id}",
                 headers=self._headers(),
             )
             _raise_for_kling_error(resp, "poll")
