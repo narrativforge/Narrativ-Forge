@@ -94,7 +94,7 @@ export default function LoginPage() {
       <div className="brand-mark">NF</div>
       <div className="eyebrow">NARRATIV FORGE</div>
       <h1>Production workspace</h1>
-      <p className="muted">Invite-only access. Authentication is managed by Supabase; app sessions use an httpOnly cookie.</p>
+      <p className="muted">Invite-only access. Sign in with your workspace account to continue.</p>
       <label className="field">Email<input required type="email" autoComplete="username" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} /></label>
       <div className="field">
         <label htmlFor="login-password">Password</label>
