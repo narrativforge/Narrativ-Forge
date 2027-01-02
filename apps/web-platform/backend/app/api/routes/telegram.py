@@ -232,6 +232,7 @@ async def telegram_webhook(
                         "/reviews — view recent reviews\n"
                         "/metrics — content production metrics\n"
                         "/manga and /clip — create storyboard/clip records\n"
+                        "/new_episode <title> — create a new episode\n"
                         "This command reply is scoped to the current topic."
                     )
                 elif command == "/ai_test":
@@ -304,6 +305,38 @@ async def telegram_webhook(
                                 db=db,
                             )
                             return {"status": "ok", "action": "idea_capture", "result": result.get("status")}
+                elif command == "/new_episode":
+                    if topic_id != NARRATIV_FORGE_TOPIC_ID:
+                        reply = "[DENIED] /new_episode is available only in the Narrativ Forge topic (6)."
+                    else:
+                        ep_title = text.strip().partition(" ")[2].strip()
+                        if not ep_title:
+                            reply = "Usage: /new_episode &lt;title&gt;\nExample: /new_episode Yangon Night Market Story"
+                        elif len(ep_title) > 200:
+                            reply = "[WARN] Episode title must be under 200 characters."
+                        else:
+                            try:
+                                org_id = _narrativ_organization_id(db)
+                                new_ep = Episode(
+                                    organization_id=org_id,
+                                    title=ep_title,
+                                    status="draft",
+                                    current_step="ideation",
+                                )
+                                db.add(new_ep)
+                                db.commit()
+                                db.refresh(new_ep)
+                                reply = (
+                                    f"<b>[OK] New Episode Created</b>\n"
+                                    f"Title: <code>{html.escape(ep_title)}</code>\n"
+                                    f"ID: <code>{html.escape(str(new_ep.id)[:12])}</code>\n"
+                                    f"Status: draft (ideation)"
+                                )
+                            except Exception as exc:
+                                db.rollback()
+                                logger.warning("Telegram /new_episode failed (%s)", type(exc).__name__)
+                                reply = "[WARN] Could not create episode. Database may be unavailable."
+
                 elif command == "/drafts":
                     if topic_id != NARRATIV_FORGE_TOPIC_ID:
                         reply = "[DENIED] /drafts is available only in the Narrativ Forge topic (6)."
