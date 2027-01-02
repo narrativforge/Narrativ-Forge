@@ -61,22 +61,7 @@ async def configure_telegram_webhook() -> None:
                     f"https://api.telegram.org/bot{token}/setMyCommands",
                     json={
                         "commands": [
-                            {"command": "start", "description": "Connect this project topic"},
-                            {"command": "help", "description": "Show available commands"},
-                            {"command": "commands", "description": "List available commands"},
-                            {"command": "status", "description": "Check Narrativ Forge service status"},
-                            {"command": "ai_status", "description": "Check Narrativ Forge AI status"},
-                            {"command": "ai_test", "description": "Test AI provider"},
-                            {"command": "idea", "description": "Save an idea: /idea <text>"},
-                            {"command": "drafts", "description": "List active script drafts"},
-                            {"command": "ideas", "description": "List recent ideas"},
-                            {"command": "episodes", "description": "List recent episodes"},
-                            {"command": "pipeline", "description": "Show active pipeline jobs"},
-                            {"command": "assets", "description": "List recent assets"},
-                            {"command": "reviews", "description": "List recent reviews"},
-                            {"command": "metrics", "description": "Show production metrics"},
-                            {"command": "manga", "description": "Create a manga storyboard"},
-                            {"command": "clip", "description": "Register a video clip"},
+                            {"command": "start", "description": "Connect & show all Narrativ Forge commands"},
                         ],
                         "scope": {
                             "type": "chat",
