@@ -223,7 +223,7 @@ async def telegram_webhook(
                         "/commands — list available commands\n"
                         "/status or /ai_status — check configured AI providers\n"
                         "/ai_test — send a test request to OpenRouter\n"
-                        "/idea <text> — save an idea to Narrativ Forge\n"
+                        "/idea &lt;text&gt; — save an idea to Narrativ Forge\n"
                         "/drafts — view active script drafts\n"
                         "/ideas — view recent ideas\n"
                         "/episodes — view recent episodes\n"
