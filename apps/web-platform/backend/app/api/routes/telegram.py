@@ -240,34 +240,42 @@ async def telegram_webhook(
                     elif not settings.openrouter_api_key:
                         reply = "[WARN] OpenRouter API key is not configured on the backend."
                     else:
-                        model = next((item.strip() for item in settings.openrouter_models.split(",") if item.strip()), "")
-                        if not model:
+                        models = [item.strip() for item in settings.openrouter_models.split(",") if item.strip()]
+                        if not models:
                             reply = "[WARN] No OpenRouter model is configured."
                         else:
+                            reply = ""
+                            last_err = ""
                             try:
                                 async with httpx.AsyncClient(timeout=25.0) as client:
-                                    response = await client.post(
-                                        settings.openrouter_base_url.rstrip("/") + "/chat/completions",
-                                        headers={
-                                            "Authorization": "Bearer " + settings.openrouter_api_key,
-                                            "Content-Type": "application/json",
-                                            "HTTP-Referer": "https://narrativ-forge.onrender.com",
-                                            "X-Title": "Narrativ Forge Telegram AI Test",
-                                        },
-                                        json={
-                                            "model": model,
-                                            "messages": [{"role": "user", "content": "Reply with exactly: Narrativ Forge AI connection OK"}],
-                                            "max_tokens": 40,
-                                        },
-                                    )
-                                if response.is_success:
-                                    data = response.json()
-                                    content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-                                    safe_content = html.escape(str(content)[:500]) if content else "Provider returned an empty response."
-                                    reply = f"<b>[OK] OpenRouter test succeeded</b>\nModel: <code>{html.escape(model)}</code>\n{safe_content}"
-                                else:
-                                    logger.warning("OpenRouter Telegram test failed with HTTP %s", response.status_code)
-                                    reply = f"[WARN] OpenRouter test failed (HTTP {response.status_code}). Check backend provider settings/logs."
+                                    for model in models:
+                                        response = await client.post(
+                                            settings.openrouter_base_url.rstrip("/") + "/chat/completions",
+                                            headers={
+                                                "Authorization": "Bearer " + settings.openrouter_api_key,
+                                                "Content-Type": "application/json",
+                                                "HTTP-Referer": "https://narrativ-forge.onrender.com",
+                                                "X-Title": "Narrativ Forge Telegram AI Test",
+                                            },
+                                            json={
+                                                "model": model,
+                                                "messages": [{"role": "user", "content": "Reply with exactly: Narrativ Forge AI connection OK"}],
+                                                "max_tokens": 150,
+                                            },
+                                        )
+                                        if not response.is_success:
+                                            last_err = f"HTTP {response.status_code}"
+                                            logger.warning("OpenRouter Telegram test failed for %s with HTTP %s", model, response.status_code)
+                                            continue
+                                        data = response.json()
+                                        content = str(data.get("choices", [{}])[0].get("message", {}).get("content", "") or "").strip()
+                                        if content:
+                                            safe_content = html.escape(content[:500])
+                                            reply = f"<b>[OK] OpenRouter test succeeded</b>\nModel: <code>{html.escape(model)}</code>\n{safe_content}"
+                                            break
+                                        last_err = "empty response"
+                                if not reply:
+                                    reply = f"[WARN] OpenRouter test tried {len(models)} model(s) but none returned text ({html.escape(last_err)})."
                             except Exception as exc:
                                 logger.warning("OpenRouter Telegram test request failed (%s)", type(exc).__name__)
                                 reply = "[WARN] OpenRouter request failed. Check backend logs and provider connectivity."
